@@ -291,7 +291,7 @@ public class Main implements IXposedHookZygoteInit, IXposedHookLoadPackage
                 in.close();
 
                 String decoded = new String(bos.toByteArray(), "UTF-8");
-                String[] sUrls = decoded.split("\n");
+                String[] sUrls = decoded.split("\\r?\\n");
                 Collections.addAll(patterns, sUrls);
                 Util.log(MY_PACKAGE_NAME, "Loaded " + sUrls.length + " patterns from " + assetPath);
             }

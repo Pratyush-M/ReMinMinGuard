@@ -68,8 +68,7 @@
             android:name=".MinMinSettingsProvider"
             android:authorities="tw.fatminmin.xposed.minminguard.next.settings"
             android:enabled="true"
-            android:exported="true"
-            android:directBootAware="true" />
+            android:exported="true" />
 
         <meta-data
                 android:name="xposedmodule"
