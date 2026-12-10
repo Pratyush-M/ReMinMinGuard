@@ -88,6 +88,9 @@ import tw.fatminmin.xposed.minminguard.next.blocker.custom_mod.NextMedia;
 import tw.fatminmin.xposed.minminguard.next.blocker.custom_mod.OneWeather;
 import tw.fatminmin.xposed.minminguard.next.blocker.custom_mod.Viafree;
 import tw.fatminmin.xposed.minminguard.next.blocker.custom_mod._2chMate;
+import tw.fatminmin.xposed.minminguard.next.blocker.UrlPatternMatcher;
+import android.database.Cursor;
+import android.net.Uri;
 
 public class Main implements IXposedHookZygoteInit, IXposedHookLoadPackage
 {
@@ -96,8 +99,77 @@ public class Main implements IXposedHookZygoteInit, IXposedHookLoadPackage
 
     private static String MODULE_PATH;
     public static Set<String> patterns = new HashSet<>();
+    public static volatile UrlPatternMatcher urlPatternMatcher;
     public static Integer xposedVersionCode;
-    private static SharedPreferences pref;
+    public static XSharedPreferences pref;
+
+    private static volatile AppSettings appSettings;
+
+    private static final class AppSettings
+    {
+        final String mode;
+        final boolean enabled;
+        final boolean urlEnabled;
+        final String userBlockPrefixes;
+
+        AppSettings(
+                String mode,
+                boolean enabled,
+                boolean urlEnabled,
+                String userBlockPrefixes)
+        {
+            this.mode = mode;
+            this.enabled = enabled;
+            this.urlEnabled = urlEnabled;
+            this.userBlockPrefixes = userBlockPrefixes;
+        }
+    }
+
+    public static String getUserBlockPrefixes()
+    {
+        AppSettings settings = appSettings;
+
+        return settings == null ? "" : settings.userBlockPrefixes;
+    }
+
+    private static AppSettings readAppSettings(Context context, String packageName)
+    {
+        Uri settingsUri = Uri.parse(
+                "content://tw.fatminmin.xposed.minminguard.next.settings/prefs/"
+                        + Uri.encode(packageName)
+        );
+
+        try (Cursor cursor = context.getContentResolver().query(
+                settingsUri,
+                null,
+                null,
+                null,
+                null))
+        {
+            if (cursor == null || !cursor.moveToFirst())
+            {
+                throw new IllegalStateException("Settings provider returned no data");
+            }
+
+            String mode = cursor.getString(
+                    cursor.getColumnIndexOrThrow("mode")
+            );
+
+            boolean enabled = cursor.getInt(
+                    cursor.getColumnIndexOrThrow("enabled")
+            ) == 1;
+
+            boolean urlEnabled = cursor.getInt(
+                    cursor.getColumnIndexOrThrow("url_enabled")
+            ) == 1;
+
+            String prefixes = cursor.getString(
+                    cursor.getColumnIndexOrThrow("user_block_prefixes")
+            );
+
+            return new AppSettings(mode, enabled, urlEnabled, prefixes);
+        }
+    }
 
     public static Blocker[] blockers = {
             /* Popular adnetwork */
@@ -113,20 +185,31 @@ public class Main implements IXposedHookZygoteInit, IXposedHookLoadPackage
 
     private static boolean isEnabled(SharedPreferences pref, String pkgName)
     {
-        String mode = pref.getString(Common.KEY_MODE, Common.VALUE_MODE_BLACKLIST);
+        if (pref == null || pkgName == null)
+        {
+            return false;
+        }
 
-        if (mode.equals(Common.VALUE_MODE_AUTO))
+        String mode = pref.getString(
+                Common.KEY_MODE,
+                Common.VALUE_MODE_BLACKLIST
+        );
+
+        if (Common.VALUE_MODE_AUTO.equals(mode))
         {
             return true;
         }
-        else if (mode.equals(Common.VALUE_MODE_BLACKLIST))
+        else if (Common.VALUE_MODE_BLACKLIST.equals(mode))
         {
             return pref.getBoolean(pkgName, false);
         }
-        else
+        else if (Common.VALUE_MODE_WHITELIST.equals(mode))
         {
             return !pref.getBoolean(Common.getWhiteListKey(pkgName), false);
         }
+
+        // Unknown preference mode: fail safely.
+        return false;
     }
 
     private static void appSpecific(String packageName, LoadPackageParam lpparam)
@@ -159,21 +242,23 @@ public class Main implements IXposedHookZygoteInit, IXposedHookLoadPackage
            from the module APK works on every framework. */
         UnpackResources();
 
-        Util.notifyWorker = Executors.newSingleThreadExecutor();
+        try
+        {
+            urlPatternMatcher = new UrlPatternMatcher(patterns);
 
-        if (xposedVersionCode < 93) {
-            /* This doesn't work in LSPosed API >=93 because prefs are stored in a random directory
-               https://github.com/LSPosed/LSPosed/wiki/New-XSharedPreferences#for-the-hooked-app */
-            String dataDir = "data/";
-            if (Build.VERSION.SDK_INT > 23) dataDir = "user_de/0/";
-
-            File f = new File("/data/" + dataDir + MY_PACKAGE_NAME + "/shared_prefs/" + Common.MOD_PREFS + ".xml");
-            pref = new XSharedPreferences(f);
-            Util.log(MY_PACKAGE_NAME, "Using LEGACY XSharedPreferences");
-        } else {
-            pref = new XSharedPreferences(MY_PACKAGE_NAME, Common.MOD_PREFS);
-            Util.log(MY_PACKAGE_NAME, "Using NEW XSharedPreferences");
+            Util.log(MY_PACKAGE_NAME,
+                    "URL pattern matcher ready: patterns=" + patterns.size());
         }
+        catch (Exception e)
+        {
+            urlPatternMatcher = null;
+
+            Util.log(MY_PACKAGE_NAME,
+                    "Failed to build URL pattern matcher: " + e);
+        }
+
+        Util.notifyWorker = Executors.newSingleThreadExecutor();
+        pref = new XSharedPreferences(MY_PACKAGE_NAME, Common.MOD_PREFS);
     }
 
     private void UnpackResources()
@@ -222,8 +307,7 @@ public class Main implements IXposedHookZygoteInit, IXposedHookLoadPackage
     {
         if (lpparam.packageName.equals(MY_PACKAGE_NAME)) {
             XposedHelpers.findAndHookMethod("tw.fatminmin.xposed.minminguard.next.blocker.Util", lpparam.classLoader, "xposedEnabled", XC_MethodReplacement.returnConstant(true));
-            if (xposedVersionCode >= 93)
-                XposedHelpers.findAndHookMethod("tw.fatminmin.xposed.minminguard.next.Common", lpparam.classLoader, "getPrefMode", XC_MethodReplacement.returnConstant(Context.MODE_WORLD_READABLE));
+
         }
 
         /**
@@ -272,7 +356,36 @@ public class Main implements IXposedHookZygoteInit, IXposedHookLoadPackage
                     return;
                 }
 
-                if (isEnabled(pref, packageName))
+                // Load this application's settings through MinMinSettingsProvider.
+                AppSettings settings;
+
+                try
+                {
+                    settings = readAppSettings(context, packageName);
+                    appSettings = settings;
+
+                    Util.log(MY_PACKAGE_NAME,
+                            "SETTINGS BRIDGE LOADED: package=" + packageName
+                                    + ", mode=" + settings.mode
+                                    + ", enabled=" + settings.enabled
+                                    + ", urlEnabled=" + settings.urlEnabled
+                                    + ", prefixes=" + settings.userBlockPrefixes);
+
+
+                }
+
+
+                catch (Throwable e)
+                {
+                    appSettings = null;
+
+                    Util.log(MY_PACKAGE_NAME,
+                            "SETTINGS BRIDGE ERROR for " + packageName + ": " + e);
+
+                    return;
+                }
+
+                if (settings.enabled)
                 {
                     Util.log(packageName, "is enabled for MinMinGuard");
 
@@ -287,7 +400,7 @@ public class Main implements IXposedHookZygoteInit, IXposedHookLoadPackage
                     ActivityBlocking.blockInterstitialActivities(packageName, lpparam);
 
                     // url filtering
-                    if (pref.getBoolean(packageName + "_url", false))
+                    if (settings.urlEnabled)
                     {
                         UrlFiltering.removeWebViewAds(packageName, lpparam);
                     }

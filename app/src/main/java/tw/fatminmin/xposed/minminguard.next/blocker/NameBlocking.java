@@ -26,42 +26,51 @@ public final class NameBlocking
     }
 
     /* User-defined view class prefixes (Settings -> Custom ad class prefixes). */
-    private static java.util.List<String> userPrefixes = null;
+    private static java.util.List<String> userPrefixes = new java.util.ArrayList<>();
+    private static String cachedUserPrefixesValue = null;
+
 
     private static java.util.List<String> getUserPrefixes()
     {
-        if (userPrefixes != null)
+        String user = "";
+
+        try
+        {
+            user = Main.getUserBlockPrefixes();
+        }
+        catch (Throwable e)
+        {
+            Util.log(Main.class.getPackage().getName(),
+                    "Failed to read custom ad prefixes: " + e);
+            return userPrefixes;
+        }
+
+        if (user == null)
+        {
+            user = "";
+        }
+
+        if (user.equals(cachedUserPrefixesValue))
         {
             return userPrefixes;
         }
+
+        cachedUserPrefixesValue = user;
         userPrefixes = new java.util.ArrayList<>();
-        try
+
+        for (String line : user.split("\n"))
         {
-            de.robv.android.xposed.XSharedPreferences pref =
-                    new de.robv.android.xposed.XSharedPreferences(
-                            tw.fatminmin.xposed.minminguard.next.Main.class.getPackage().getName(),
-                            tw.fatminmin.xposed.minminguard.next.Common.MOD_PREFS);
-            if (pref.getFile().canRead())
+            String prefix = line.trim();
+
+            if (prefix.length() > 0)
             {
-                String user = pref.getString(tw.fatminmin.xposed.minminguard.next.Common.KEY_USER_BLOCK_PREFIXES, "");
-                if (user != null)
-                {
-                    for (String line : user.split("\n"))
-                    {
-                        String prefix = line.trim();
-                        if (prefix.length() > 0)
-                        {
-                            userPrefixes.add(prefix);
-                        }
-                    }
-                }
+                userPrefixes.add(prefix);
             }
         }
-        catch (Throwable ignored)
-        {
-        }
+
         return userPrefixes;
     }
+
 
     // return adnetwork name
     private static Boolean isAdView(Context context, String pkgName, String clazzName)

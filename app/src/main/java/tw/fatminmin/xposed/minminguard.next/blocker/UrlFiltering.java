@@ -8,7 +8,6 @@ import de.robv.android.xposed.XposedHelpers.ClassNotFoundError;
 import de.robv.android.xposed.callbacks.XC_LoadPackage.LoadPackageParam;
 import tw.fatminmin.xposed.minminguard.next.Main;
 
-import java.io.UnsupportedEncodingException;
 import java.net.URLDecoder;
 
 import static de.robv.android.xposed.XposedHelpers.findClass;
@@ -79,61 +78,69 @@ public final class UrlFiltering
         return adExist;
     }
 
-    static private boolean urlFiltering(String url, String data, MethodHookParam param, String packageName)
+
+    static private boolean urlFiltering(
+            String url, String data, MethodHookParam param, String packageName)
     {
+        UrlPatternMatcher matcher = Main.urlPatternMatcher;
 
-        Util.log(packageName, "Url filtering");
+        // If the matcher failed to initialize, don't interfere with WebView.
+        if (matcher == null)
+            return false;
 
-        if (url == null)
-            url = "";
-
+        // Decode URL, preserving the original URLDecoder behaviour.
         try
         {
-            url = URLDecoder.decode(url, "UTF-8");
-        }
-        catch (UnsupportedEncodingException e)
-        {
-            e.printStackTrace();
-        }
-
-        Util.log(packageName, packageName + " url:\n" + url);
-
-        for (String adUrl : Main.patterns)
-        {
-            if (url.contains(adUrl))
-            {
-                Util.log(packageName, "Detect " + packageName + " load url from " + adUrl);
-
-                ViewBlocking.removeAdView(packageName, (View) param.thisObject);
-                param.setResult(new Object());
-
-                return true;
-            }
-        }
-
-        Util.log(packageName, packageName + " data:\n" + data);
-
-        try
-        {
-            data = URLDecoder.decode(data, "UTF-8");
+            if (url != null)
+                url = URLDecoder.decode(url, "UTF-8");
+            else
+                url = "";
         }
         catch (Exception e)
         {
-            e.printStackTrace();
+            url = url == null ? "" : url;
         }
 
-        for (String adUrl : Main.patterns)
+        // Check the URL against all patterns in one scan.
+        if (matcher.containsAny(url))
         {
-            if (data.contains(adUrl))
-            {
-                Util.log(packageName, "Detect " + packageName + " load data from " + adUrl);
-                ViewBlocking.removeAdView(packageName, (View) param.thisObject);
-                param.setResult(new Object());
+            Util.log(packageName,
+                    "Detected blocked URL pattern in WebView URL");
 
-                return true;
-            }
+            ViewBlocking.removeAdView(
+                    packageName, (View) param.thisObject);
+
+            param.setResult(new Object());
+            return true;
+        }
+
+        // Decode HTML/data.
+        try
+        {
+            if (data != null)
+                data = URLDecoder.decode(data, "UTF-8");
+            else
+                data = "";
+        }
+        catch (Exception e)
+        {
+            data = data == null ? "" : data;
+        }
+
+        // Check the HTML/data using the same prebuilt matcher.
+        if (matcher.containsAny(data))
+        {
+            Util.log(packageName,
+                    "Detected blocked URL pattern in WebView data");
+
+            ViewBlocking.removeAdView(
+                    packageName, (View) param.thisObject);
+
+            param.setResult(new Object());
+            return true;
         }
 
         return false;
     }
+
 }

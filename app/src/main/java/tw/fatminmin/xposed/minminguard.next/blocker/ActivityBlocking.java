@@ -9,7 +9,7 @@ import java.util.List;
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedHelpers;
 import de.robv.android.xposed.callbacks.XC_LoadPackage;
-import tw.fatminmin.xposed.minminguard.next.Common;
+import tw.fatminmin.xposed.minminguard.next.Main;
 
 /**
  * Kills full-screen interstitial / rewarded / app-open ad activities the moment
@@ -96,29 +96,26 @@ public final class ActivityBlocking
         /* User-defined prefixes from Settings -> Custom ad class prefixes. */
         try
         {
-            de.robv.android.xposed.XSharedPreferences pref =
-                    new de.robv.android.xposed.XSharedPreferences(
-                            tw.fatminmin.xposed.minminguard.next.Main.class.getPackage().getName(),
-                            Common.MOD_PREFS);
-            if (pref.getFile().canRead())
+            String user = Main.getUserBlockPrefixes();
+
+            if (user != null)
             {
-                String user = pref.getString(Common.KEY_USER_BLOCK_PREFIXES, "");
-                if (user != null)
+                for (String line : user.split("\n"))
                 {
-                    for (String line : user.split("\n"))
+                    String prefix = line.trim();
+
+                    if (prefix.length() > 0 && clazz.startsWith(prefix))
                     {
-                        String prefix = line.trim();
-                        if (prefix.length() > 0 && clazz.startsWith(prefix))
-                        {
-                            return true;
-                        }
+                        return true;
                     }
                 }
             }
         }
-        catch (Throwable ignored)
+        catch (Throwable e)
         {
+            Util.log(packageName, "Failed to read custom activity prefixes: " + e);
         }
+
 
         return false;
     }
