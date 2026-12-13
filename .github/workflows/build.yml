@@ -24,16 +24,24 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      # Android 17 (API 37) is currently distributed in the preview channel.
-      # Let setup-android configure the SDK and accept licenses, then install
-      # the platform explicitly from Canary instead of the default stable channel.
       - name: Set up Android SDK tools
         uses: android-actions/setup-android@v4
         with:
           accept-android-sdk-licenses: true
 
       - name: Install Android 17 SDK platform (preview channel)
-        run: sdkmanager --install "platforms;android-37" --channel=3
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager --install "platforms;android-37.0" --channel=3
+
+          # Android SDK publishes API 37 under android-37.0, while this
+          # project's AGP 8.13 compileSdk lookup expects the android-37 path.
+          # Provide the expected path without copying the platform files.
+          if [[ ! -e "$ANDROID_SDK_ROOT/platforms/android-37" ]]; then
+            ln -s android-37.0 "$ANDROID_SDK_ROOT/platforms/android-37"
+          fi
+          test -f "$ANDROID_SDK_ROOT/platforms/android-37/android.jar"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
