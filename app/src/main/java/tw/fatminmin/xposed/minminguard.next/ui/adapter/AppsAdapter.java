@@ -1,7 +1,6 @@
 package tw.fatminmin.xposed.minminguard.next.ui.adapter;
 
 import android.content.Context;
-import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.database.sqlite.SQLiteDatabase;
 import android.util.TypedValue;
@@ -14,7 +13,6 @@ import android.widget.TextView;
 import androidx.appcompat.widget.SwitchCompat;
 
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.core.content.ContextCompat;
 import androidx.fragment.app.DialogFragment;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -23,13 +21,13 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import tw.fatminmin.xposed.minminguard.next.Common;
 import tw.fatminmin.xposed.minminguard.next.R;
 import tw.fatminmin.xposed.minminguard.next.orm.AppData;
 import tw.fatminmin.xposed.minminguard.next.orm.AppDataDao;
 import tw.fatminmin.xposed.minminguard.next.orm.DaoMaster;
 import tw.fatminmin.xposed.minminguard.next.orm.DaoSession;
 import tw.fatminmin.xposed.minminguard.next.ui.UIUtils;
+import tw.fatminmin.xposed.minminguard.next.ui.MainActivity;
 import tw.fatminmin.xposed.minminguard.next.ui.dialog.AppDetailDialogFragment;
 import tw.fatminmin.xposed.minminguard.next.ui.fragments.MainFragment;
 import tw.fatminmin.xposed.minminguard.next.ui.models.AppDetails;
@@ -41,7 +39,6 @@ public class AppsAdapter extends RecyclerView.Adapter<AppsAdapter.ViewHolder>
 {
 
     private final Context mContext;
-    private final SharedPreferences mPref;
     private final DaoMaster.DevOpenHelper helper;
     private final SQLiteDatabase db;
     private final DaoMaster daoMaster;
@@ -157,11 +154,6 @@ public class AppsAdapter extends RecyclerView.Adapter<AppsAdapter.ViewHolder>
         mContext = context;
         appList = list;
 
-        Context ctx = ContextCompat.createDeviceProtectedStorageContext(context);
-        if (ctx == null) ctx = context;
-
-        mPref = ctx.getSharedPreferences(Common.MOD_PREFS, Common.getPrefMode());
-
         helper = new DaoMaster.DevOpenHelper(context, "mmg", null);
         db = helper.getWritableDatabase();
         daoMaster = new DaoMaster(db);
@@ -203,24 +195,38 @@ public class AppsAdapter extends RecyclerView.Adapter<AppsAdapter.ViewHolder>
         return new ViewHolder(v);
     }
 
-    private void setState(String pkgName, boolean checked)
+    /** Stage one app's checkbox state; it is not written until Apply completes. */
+    private void stagePackageState(String pkgName, boolean checked)
     {
-        /* auto mode */
         if (mMode == MainFragment.FragmentMode.AUTO)
         {
             return;
         }
 
-        if (mMode == MainFragment.FragmentMode.BLACKLIST)
+        ((MainActivity) mContext).stagePackageSetting(pkgName, mMode, checked);
+        for (AppDetails info : appList)
         {
-            /* blacklist mode */
-            mPref.edit().putBoolean(pkgName, checked).apply();
+            if (pkgName.equals(info.getPackageName()))
+            {
+                info.setEnabled(checked);
+                break;
+            }
         }
-        else
+    }
+
+    /** Stage a batch and refresh the list once instead of rebinding per row. */
+    public void stagePackagesEnabled(List<String> packageNames, boolean enabled)
+    {
+        if (mMode == MainFragment.FragmentMode.AUTO || packageNames == null)
         {
-            /* whitelist mode */
-            mPref.edit().putBoolean(Common.getWhiteListKey(pkgName), checked).apply();
+            return;
         }
+
+        for (String packageName : packageNames)
+        {
+            stagePackageState(packageName, enabled);
+        }
+        notifyDataSetChanged();
     }
 
     @Override
@@ -274,11 +280,8 @@ public class AppsAdapter extends RecyclerView.Adapter<AppsAdapter.ViewHolder>
             public void onClick(View v)
             {
                 SwitchCompat sw = (SwitchCompat) v;
-                setState(currentAppDetails.getPackageName(), sw.isChecked());
-                /* Keep the in-memory list in sync with the pref, otherwise a
-                   later notifyDataSetChanged() (e.g. the Apply button) rebinds
-                   the row from the stale cached value and silently reverts the
-                   manual toggle. */
+                stagePackageState(currentAppDetails.getPackageName(), sw.isChecked());
+                /* Keep the visible row in sync with the staged value. */
                 currentAppDetails.setEnabled(sw.isChecked());
             }
         });

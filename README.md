@@ -1,26 +1,28 @@
 <p align="center">
-  <img src="images/ic_launcher.png" alt="MinMinGuard Next" />
+  <img src="images/ic_launcher.png" alt="ReMinMinGuard" />
 </p>
 
-# MinMinGuard Next
+# ReMinMinGuard
 
-> **MinMinGuard Next** is the actively maintained successor of the original
-> [MinMinGuard](http://forum.xda-developers.com/xposed/modules/xposed-minminguard-v1-7-0-cancelled-t2597332)
-> Xposed module. It is a **separate project**: rebuilt with a modern Material 3 UI, a fresh
-> package id (`tw.fatminmin.xposed.minminguard.next`), and support for today's Xposed
-> runtimes (LSPosed / Vector).
+> **ReMinMinGuard** is a community-maintained fork of
+> [MinMinGuard Next](https://github.com/rushiranpise/MinMinGuard-Next), itself a continuation
+> of the original [MinMinGuard](http://forum.xda-developers.com/xposed/modules/xposed-minminguard-v1-7-0-cancelled-t2597332)
+> Xposed module. ReMinMinGuard preserves the upstream ad-blocking engine while maintaining
+> compatibility work and user-interface improvements for current Android and Xposed runtimes.
 
 - [Introduction](#introduction)
 - [Compatibility](#compatibility)
 - [Installation](#installation)
+- [Applying app-selection changes](#applying-app-selection-changes)
 - [Discussion and Supports](#discussion-and-supports)
 - [Developing and Contributing](#developing-and-contributing)
 - [Building](#building)
+- [Release signing](#release-signing)
 - [Legal and Licensing](#legal-and-licensing)
 
 ## Introduction
 
-MinMinGuard Next is an ad-remover made with the Xposed Framework for Android. It can completely remove both the ads inside apps and the empty space caused by those ads. Conventional ads-removing apps are only able to block the ad content, but the space taken by the ad will still remain unused (black). MinMinGuard Next successfully removes that black space, which extends the app window and makes your user-experience better!
+ReMinMinGuard is an ad-remover made with the Xposed Framework for Android. It can completely remove both the ads inside apps and the empty space caused by those ads. Conventional ads-removing apps are only able to block the ad content, but the space taken by the ad will still remain unused (black). ReMinMinGuard successfully removes that black space, which extends the app window and makes your user-experience better!
 
 <p align="center">
   <img src="images/compare.png" alt="Comparison" width="600" />
@@ -44,35 +46,44 @@ How it works:
 
 ### KernelSU / APatch notes
 
-MinMinGuard Next itself needs no special support code to run on KernelSU or APatch – it is a regular
+ReMinMinGuard itself needs no special support code to run on KernelSU or APatch – it is a regular
 LSPosed module. KernelSU/APatch do not include a Zygisk environment, so install a Zygisk provider
 first and then an LSPosed-compatible framework:
 
 1. Install a Zygisk provider module: **ZygiskNext** or **NeoZygisk** (open-source alternative).
 2. Install **LSPosed** or **Vector** (the framework runs on top of the Zygisk provider).
-3. Install the MinMinGuard Next APK and enable it in the framework's manager app, with the
+3. Install the ReMinMinGuard APK and enable it in the framework's manager app, with the
    **"Android" system framework checked in the module scope** (required for the Android 11+
    package-visibility workaround).
-4. Reboot and enable MinMinGuard Next for the apps you want.
+4. Reboot and enable ReMinMinGuard for the apps you want.
 
 The main screen shows the detected framework (LSPosed / Vector / EdXposed, API version) and root
 manager (Magisk / KernelSU / APatch) in the status bar.
 
 ## Installation
 
-1. Download the latest APK from the [Releases](https://github.com/rushiranpise/MinMinGuard/releases) page.
+1. Download the latest APK from the [Releases](https://github.com/Pratyush-M/ReMinMinGuard/releases) page.
 2. Install it as a normal app.
 3. Enable the module in your Xposed framework's manager (LSPosed / Vector / Xposed Installer) and
    include the **Android system framework** in the module's scope, then reboot.
-4. Open MinMinGuard Next and pick a mode:
+4. Open ReMinMinGuard and pick a mode:
    - **Auto**: block ads in every app.
    - **Blacklist**: only block in apps you toggle on.
    - **Whitelist**: block everywhere except apps you toggle on.
 
+
+### Applying app-selection changes
+
+App enable/disable selections are staged until you press **Apply**. When a change affects an
+application, ReMinMinGuard opens that application's Android App Info page so you can manually
+tap **Force stop**. Return to ReMinMinGuard and confirm each step; settings are committed only
+after the confirmation flow completes. Cancelling leaves the previous saved configuration
+unchanged. Applications that are not running may have Force stop disabled by Android.
+
 ## Discussion and Supports
 
 If you have any idea or need some support, you are welcome to open an issue on the
-[GitHub repository](https://github.com/rushiranpise/MinMinGuard). For the original (discontinued)
+[GitHub repository](https://github.com/Pratyush-M/ReMinMinGuard). For the original (discontinued)
 MinMinGuard project, see the
 [Xda Developers forum](http://forum.xda-developers.com/xposed/modules/xposed-minminguard-v1-7-0-cancelled-t2597332).
 
@@ -80,7 +91,7 @@ MinMinGuard project, see the
 
 ### Adding a new ad network into support
 
-You may find some apps' ads are not blocked by MinMinGuard Next. This usually happens because the app
+You may find some apps' ads are not blocked by ReMinMinGuard. This usually happens because the app
 uses an ad SDK that is not yet supported (e.g. a local ad provider, or a new SDK). Adding support
 for a new network is a small, self-contained task:
 
@@ -175,8 +186,24 @@ Requirements: JDK 17, Android SDK with platform **android-37** (Android 17).
 
 ```bash
 ./gradlew assembleDebug          # debug APK
-./gradlew assembleRelease        # release APK (unsigned, sign with uber-apk-signer)
+./gradlew assembleRelease        # unsigned unless release signing values are configured
 ```
+
+### Release signing
+
+Production release APKs are signed with a dedicated ReMinMinGuard release key. **Never commit the
+keystore or its passwords to this repository.** The automated release workflow requires these
+GitHub Actions secrets before it will publish a tagged build:
+
+- `KEYSTORE_BASE64` – base64-encoded contents of the private `.jks` keystore.
+- `KEYSTORE_PASS` – keystore password.
+- `KEY_PASS` – private-key password.
+- `KEY_ALIAS` – key alias inside the keystore.
+
+Push a version tag such as `v3.0.0` after the source commit is ready. GitHub Actions builds the signed
+release APK and publishes it with a SHA-256 checksum. Ordinary branch pushes and pull requests build
+a debug APK only.
+
 
 The Xposed API (`de.robv.android.xposed`, API 93) is compiled from the
 [XposedBridge](https://github.com/rovo89/XposedBridge) sources and vendored at
@@ -186,5 +213,5 @@ framework at runtime.
 
 ## Legal and Licensing
 
-MinMinGuard Next is licensed under the [GPL-3.0 license](LICENSE). It is a continuation of the
+ReMinMinGuard is licensed under the [GPL-3.0 license](LICENSE). It is a continuation of the
 original MinMinGuard project by fatminmin, which was also GPL-3.0.

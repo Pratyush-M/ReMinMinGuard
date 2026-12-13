@@ -1,5 +1,6 @@
 package tw.fatminmin.xposed.minminguard.next.ui;
 
+import android.app.AlertDialog;
 import android.app.ProgressDialog;
 import android.content.Context;
 import android.graphics.Color;
@@ -10,10 +11,14 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.AsyncTask;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.Settings;
 import android.view.View;
 import android.os.Bundle;
 import android.view.Menu;
 import android.view.MenuItem;
+import android.widget.Toast;
 
 import androidx.activity.EdgeToEdge;
 import androidx.activity.SystemBarStyle;
@@ -36,6 +41,12 @@ import com.google.android.material.tabs.TabLayout;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import tw.fatminmin.xposed.minminguard.next.Common;
 import tw.fatminmin.xposed.minminguard.next.PrefFileManager;
@@ -45,6 +56,7 @@ import tw.fatminmin.xposed.minminguard.next.ui.dialog.SettingsDialogFragment;
 import tw.fatminmin.xposed.minminguard.next.ui.dialog.StatsDialogFragment;
 import tw.fatminmin.xposed.minminguard.next.ui.fragments.MainFragment;
 import tw.fatminmin.xposed.minminguard.next.ui.models.AppDetails;
+import tw.fatminmin.xposed.minminguard.next.SettingsUriGrantManager;
 
 public class MainActivity extends AppCompatActivity
 {
@@ -79,7 +91,7 @@ public class MainActivity extends AppCompatActivity
                     startActivity(it);
                     break;
                 case R.id.action_about:
-                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/rushiranpise/MinMinGuard-Next")));
+                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Pratyush-M/ReMinMinGuard")));
                     break;
                 default:
                     break;
@@ -92,6 +104,33 @@ public class MainActivity extends AppCompatActivity
     private SwipeRefreshLayout swipeRefreshLayout;
     private PrefFileManager prefFileManager;
 
+    // Coalesce multiple checkbox changes (including batch selection) into one grant-sync job.
+    private final Handler grantSyncHandler = new Handler(Looper.getMainLooper());
+    private final Set<String> pendingGrantPackages = new HashSet<>();
+    private boolean fullGrantSyncPending;
+
+    private final Runnable grantSyncRunnable = this::runPendingGrantSync;
+
+    private final SharedPreferences.OnSharedPreferenceChangeListener modPrefListener =
+            (sharedPreferences, key) -> queueGrantSync(key);
+
+    /*
+     * App switches are staged here until the user completes the manual
+     * force-stop flow. Keys are the exact SharedPreferences keys used by the
+     * module (package name for blacklist, package_whitelist for whitelist).
+     */
+    private final Map<String, Boolean> stagedBooleanSettings = new HashMap<>();
+    private ArrayList<String> packagesAwaitingForceStop = new ArrayList<>();
+    private int forceStopPackageIndex;
+    private String applyingMode;
+    private static final int REQUEST_APP_DETAILS = 8401;
+
+    private static final String STATE_STAGED_KEYS = "rmmg_staged_keys";
+    private static final String STATE_STAGED_VALUES = "rmmg_staged_values";
+    private static final String STATE_FORCE_STOP_PACKAGES = "rmmg_force_stop_packages";
+    private static final String STATE_FORCE_STOP_INDEX = "rmmg_force_stop_index";
+    private static final String STATE_APPLYING_MODE = "rmmg_applying_mode";
+
     @Override
     public void attachBaseContext(Context newBase)
     {
@@ -103,12 +142,23 @@ public class MainActivity extends AppCompatActivity
     protected void onStart()
     {
         super.onStart();
+
+        if (modPref != null)
+        {
+            modPref.registerOnSharedPreferenceChangeListener(modPrefListener);
+        }
+
         prefFileManager.onResume();
     }
 
     @Override
     protected void onStop()
     {
+        if (modPref != null)
+        {
+            modPref.unregisterOnSharedPreferenceChangeListener(modPrefListener);
+        }
+
         prefFileManager.onPause();
         super.onStop();
     }
@@ -151,6 +201,9 @@ public class MainActivity extends AppCompatActivity
 
         uiPref = getSharedPreferences(Common.UI_PREFS, Common.getPrefMode());
         modPref = ctx.getSharedPreferences(Common.MOD_PREFS, Common.getPrefMode());
+        restorePendingApplyState(savedInstanceState);
+
+        SettingsUriGrantManager.syncAsync(this, modPref);
 
         progressDialog = new ProgressDialog(this, R.style.MainSpinnerDialogStyle);
         progressDialog.setProgressStyle(ProgressDialog.STYLE_SPINNER);
@@ -294,6 +347,34 @@ public class MainActivity extends AppCompatActivity
     }
 
     @Override
+    protected void onSaveInstanceState(Bundle outState)
+    {
+        ArrayList<String> keys = new ArrayList<>(stagedBooleanSettings.keySet());
+        boolean[] values = new boolean[keys.size()];
+        for (int i = 0; i < keys.size(); i++)
+        {
+            values[i] = stagedBooleanSettings.get(keys.get(i));
+        }
+        outState.putStringArrayList(STATE_STAGED_KEYS, keys);
+        outState.putBooleanArray(STATE_STAGED_VALUES, values);
+        outState.putStringArrayList(STATE_FORCE_STOP_PACKAGES, packagesAwaitingForceStop);
+        outState.putInt(STATE_FORCE_STOP_INDEX, forceStopPackageIndex);
+        outState.putString(STATE_APPLYING_MODE, applyingMode);
+        super.onSaveInstanceState(outState);
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data)
+    {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_APP_DETAILS && applyingMode != null
+                && forceStopPackageIndex < packagesAwaitingForceStop.size())
+        {
+            showForceStopConfirmation();
+        }
+    }
+
+    @Override
     public void onBackPressed()
     {
         if (mDrawerLayout.isDrawerOpen(GravityCompat.START))
@@ -368,6 +449,361 @@ public class MainActivity extends AppCompatActivity
         return (MainFragment) mAdapter.getItem(position);
     }
 
+    private void restorePendingApplyState(Bundle state)
+    {
+        if (state == null)
+        {
+            return;
+        }
+
+        ArrayList<String> keys = state.getStringArrayList(STATE_STAGED_KEYS);
+        boolean[] values = state.getBooleanArray(STATE_STAGED_VALUES);
+        if (keys != null && values != null)
+        {
+            int count = Math.min(keys.size(), values.length);
+            for (int i = 0; i < count; i++)
+            {
+                stagedBooleanSettings.put(keys.get(i), values[i]);
+            }
+        }
+
+        ArrayList<String> packages = state.getStringArrayList(STATE_FORCE_STOP_PACKAGES);
+        if (packages != null)
+        {
+            packagesAwaitingForceStop = new ArrayList<>(packages);
+        }
+        forceStopPackageIndex = state.getInt(STATE_FORCE_STOP_INDEX, 0);
+        applyingMode = state.getString(STATE_APPLYING_MODE);
+    }
+
+    /** Stage a package checkbox change without writing to module preferences. */
+    public void stagePackageSetting(String packageName, MainFragment.FragmentMode mode, boolean checked)
+    {
+        if (packageName == null || mode == null || mode == MainFragment.FragmentMode.AUTO || modPref == null)
+        {
+            return;
+        }
+
+        String key = mode == MainFragment.FragmentMode.BLACKLIST
+                ? packageName
+                : Common.getWhiteListKey(packageName);
+        boolean committedValue = modPref.getBoolean(key, false);
+
+        if (checked == committedValue)
+        {
+            stagedBooleanSettings.remove(key);
+        }
+        else
+        {
+            stagedBooleanSettings.put(key, checked);
+        }
+    }
+
+    private boolean getProposedBoolean(String key, boolean defaultValue, boolean includeStaged)
+    {
+        if (includeStaged)
+        {
+            Boolean staged = stagedBooleanSettings.get(key);
+            if (staged != null)
+            {
+                return staged;
+            }
+        }
+        return modPref.getBoolean(key, defaultValue);
+    }
+
+    /** Returns the actual hook-enabled state, matching Main.isEnabled(). */
+    private boolean isBlockingEnabled(String packageName, String mode, boolean includeStaged)
+    {
+        if (Common.VALUE_MODE_AUTO.equals(mode))
+        {
+            return true;
+        }
+        if (Common.VALUE_MODE_BLACKLIST.equals(mode))
+        {
+            return getProposedBoolean(packageName, false, includeStaged);
+        }
+        if (Common.VALUE_MODE_WHITELIST.equals(mode))
+        {
+            return !getProposedBoolean(Common.getWhiteListKey(packageName), false, includeStaged);
+        }
+        return false;
+    }
+
+    /** Start applying the staged configuration for the selected mode tab. */
+    public void applyPendingChanges(MainFragment.FragmentMode mode)
+    {
+        if (applyingMode != null)
+        {
+            Toast.makeText(this, "An apply operation is already in progress.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        final String targetMode = Common.getModeString(mode);
+        final String currentMode = modPref.getString(Common.KEY_MODE, Common.VALUE_MODE_BLACKLIST);
+        if (stagedBooleanSettings.isEmpty() && targetMode.equals(currentMode))
+        {
+            Toast.makeText(this, "There are no pending changes.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        LinkedHashSet<String> affectedPackages = new LinkedHashSet<>();
+        try
+        {
+            List<PackageInfo> installedPackages = getPackageManager().getInstalledPackages(0);
+            for (PackageInfo info : installedPackages)
+            {
+                if (info == null || info.packageName == null || getPackageName().equals(info.packageName))
+                {
+                    continue;
+                }
+
+                boolean wasBlockingEnabled = isBlockingEnabled(info.packageName, currentMode, false);
+                boolean willBeBlockingEnabled = isBlockingEnabled(info.packageName, targetMode, true);
+                if (wasBlockingEnabled != willBeBlockingEnabled)
+                {
+                    affectedPackages.add(info.packageName);
+                }
+            }
+        }
+        catch (Exception e)
+        {
+            new AlertDialog.Builder(this)
+                    .setTitle("Unable to prepare changes")
+                    .setMessage("ReMinMinGuard could not read the installed-app list, so it cannot safely determine which apps need to be force-stopped. No settings were saved.\n\n" + e.getMessage())
+                    .setPositiveButton(android.R.string.ok, null)
+                    .show();
+            return;
+        }
+
+        packagesAwaitingForceStop = new ArrayList<>(affectedPackages);
+        forceStopPackageIndex = 0;
+        applyingMode = targetMode;
+
+        if (packagesAwaitingForceStop.isEmpty())
+        {
+            commitPendingSettings();
+        }
+        else
+        {
+            showForceStopOverview();
+        }
+    }
+
+    private void showForceStopOverview()
+    {
+        if (applyingMode == null)
+        {
+            return;
+        }
+
+        int count = packagesAwaitingForceStop.size();
+        new AlertDialog.Builder(this)
+                .setTitle("Apps need to be force-stopped")
+                .setMessage("The proposed configuration changes the active blocking state of " + count
+                        + " installed apps. ReMinMinGuard will open each app's App info page one at a time.\n\n"
+                        + "Tap Force stop where it is available, return here, and confirm each app. If Force stop is disabled, you can continue; a protected system app may keep its old configuration until Android restarts its process.\n\n"
+                        + "No settings will be saved until you complete every step.")
+                .setPositiveButton("Continue", (dialog, which) -> showForceStopStep())
+                .setNegativeButton("Cancel apply", (dialog, which) -> cancelApplyWorkflow())
+                .setOnCancelListener(dialog -> cancelApplyWorkflow())
+                .show();
+    }
+
+    private String getDisplayName(String packageName)
+    {
+        try
+        {
+            ApplicationInfo info = getPackageManager().getApplicationInfo(packageName, 0);
+            CharSequence label = getPackageManager().getApplicationLabel(info);
+            return label == null ? packageName : label.toString();
+        }
+        catch (Exception ignored)
+        {
+            return packageName;
+        }
+    }
+
+    private void showForceStopStep()
+    {
+        if (applyingMode == null)
+        {
+            return;
+        }
+        if (forceStopPackageIndex >= packagesAwaitingForceStop.size())
+        {
+            commitPendingSettings();
+            return;
+        }
+
+        final String packageName = packagesAwaitingForceStop.get(forceStopPackageIndex);
+        final String appName = getDisplayName(packageName);
+        final int step = forceStopPackageIndex + 1;
+        final int total = packagesAwaitingForceStop.size();
+
+        new AlertDialog.Builder(this)
+                .setTitle("Force-stop app (" + step + " of " + total + ")")
+                .setMessage("The configuration change affects " + appName + ".\n\nOpen its App info page and tap Force stop, then return to ReMinMinGuard. If Force stop is disabled because the app is not running, you can still confirm and continue.\n\nYour settings have not been saved yet.")
+                .setPositiveButton("Open App Info", (dialog, which) -> openAppInfo(packageName))
+                .setNegativeButton("Cancel apply", (dialog, which) -> cancelApplyWorkflow())
+                .setOnCancelListener(dialog -> cancelApplyWorkflow())
+                .show();
+    }
+
+    private void openAppInfo(String packageName)
+    {
+        Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+        intent.setData(Uri.fromParts("package", packageName, null));
+        try
+        {
+            startActivityForResult(intent, REQUEST_APP_DETAILS);
+        }
+        catch (Exception e)
+        {
+            new AlertDialog.Builder(this)
+                    .setTitle("Could not open App info")
+                    .setMessage("No settings were saved. ReMinMinGuard could not open App info for " + getDisplayName(packageName) + ".\n\n" + e.getMessage())
+                    .setPositiveButton(android.R.string.ok, (dialog, which) -> showForceStopStep())
+                    .setNegativeButton("Cancel apply", (dialog, which) -> cancelApplyWorkflow())
+                    .show();
+        }
+    }
+
+    private void showForceStopConfirmation()
+    {
+        if (applyingMode == null || forceStopPackageIndex >= packagesAwaitingForceStop.size())
+        {
+            return;
+        }
+
+        String packageName = packagesAwaitingForceStop.get(forceStopPackageIndex);
+        String appName = getDisplayName(packageName);
+        new AlertDialog.Builder(this)
+                .setTitle("Confirm force stop")
+                .setMessage("Did you tap Force stop for " + appName + "? If Force stop was disabled, you can confirm and continue. If Android does not allow this app to be stopped, its running process may retain the old configuration until it restarts.\n\nNothing has been applied yet.")
+                .setPositiveButton("Yes, continue", (dialog, which) ->
+                {
+                    forceStopPackageIndex++;
+                    showForceStopStep();
+                })
+                .setNeutralButton("Open App Info again", (dialog, which) -> showForceStopStep())
+                .setNegativeButton("Cancel apply", (dialog, which) -> cancelApplyWorkflow())
+                .setOnCancelListener(dialog -> cancelApplyWorkflow())
+                .show();
+    }
+
+    private void cancelApplyWorkflow()
+    {
+        applyingMode = null;
+        packagesAwaitingForceStop.clear();
+        forceStopPackageIndex = 0;
+        Toast.makeText(this, "Apply cancelled. Your staged changes are still pending and were not saved.", Toast.LENGTH_LONG).show();
+    }
+
+    private void commitPendingSettings()
+    {
+        if (applyingMode == null || modPref == null)
+        {
+            return;
+        }
+
+        SharedPreferences.Editor editor = modPref.edit();
+        for (Map.Entry<String, Boolean> entry : stagedBooleanSettings.entrySet())
+        {
+            editor.putBoolean(entry.getKey(), entry.getValue());
+        }
+        editor.putString(Common.KEY_MODE, applyingMode);
+
+        boolean saved = editor.commit();
+        if (!saved)
+        {
+            applyingMode = null;
+            packagesAwaitingForceStop.clear();
+            forceStopPackageIndex = 0;
+            new AlertDialog.Builder(this)
+                    .setTitle("Could not save settings")
+                    .setMessage("Android could not save the staged settings. The changes remain pending in ReMinMinGuard; no new configuration was confirmed.")
+                    .setPositiveButton(android.R.string.ok, null)
+                    .show();
+            return;
+        }
+
+        stagedBooleanSettings.clear();
+        applyingMode = null;
+        packagesAwaitingForceStop.clear();
+        forceStopPackageIndex = 0;
+        Toast.makeText(this, "Settings applied successfully.", Toast.LENGTH_SHORT).show();
+        refresh(false);
+    }
+
+    /**
+     * Convert preference changes into targeted URI grant updates.
+     * The SharedPreferences callback may arrive from a worker thread, so all
+     * batching state is updated on the main thread.
+     */
+    private void queueGrantSync(String key)
+    {
+        grantSyncHandler.post(() ->
+        {
+            if (key == null || Common.KEY_MODE.equals(key))
+            {
+                // A mode switch can change the enabled state of every application.
+                fullGrantSyncPending = true;
+                pendingGrantPackages.clear();
+            }
+            else if (!Common.KEY_USER_BLOCK_PREFIXES.equals(key)
+                    && !key.endsWith("_url"))
+            {
+                String packageName = key;
+                final String whitelistSuffix = "_whitelist";
+
+                if (packageName.endsWith(whitelistSuffix))
+                {
+                    packageName = packageName.substring(
+                            0,
+                            packageName.length() - whitelistSuffix.length()
+                    );
+                }
+
+                if (!packageName.isEmpty())
+                {
+                    pendingGrantPackages.add(packageName);
+                }
+            }
+            else
+            {
+                // Prefix and URL-filter preferences do not change provider access.
+                return;
+            }
+
+            grantSyncHandler.removeCallbacks(grantSyncRunnable);
+            grantSyncHandler.postDelayed(grantSyncRunnable, 250L);
+        });
+    }
+
+    private void runPendingGrantSync()
+    {
+        if (modPref == null)
+        {
+            return;
+        }
+
+        if (fullGrantSyncPending)
+        {
+            fullGrantSyncPending = false;
+            pendingGrantPackages.clear();
+            SettingsUriGrantManager.syncAsync(this, modPref);
+            return;
+        }
+
+        if (!pendingGrantPackages.isEmpty())
+        {
+            Set<String> packagesToSync = new HashSet<>(pendingGrantPackages);
+            pendingGrantPackages.clear();
+            SettingsUriGrantManager.syncPackagesAsync(this, modPref, packagesToSync);
+        }
+    }
+
     private void showIntro()
     {
         Intent intent = new Intent(this, MinMinGuardIntro.class);
@@ -411,6 +847,10 @@ public class MainActivity extends AppCompatActivity
         boolean showSystemApps = uiPref.getBoolean(Common.KEY_SHOW_SYSTEM_APPS, false);
         String sortKey = uiPref.getString(Common.KEY_SORT, Common.VALUE_SORT_NAME);
         ArrayList<AppDetails> temp = new ArrayList<>();
+        MainFragment currentFragment = getCurrentFragment();
+        MainFragment.FragmentMode displayMode = currentFragment == null
+                ? MainFragment.FragmentMode.BLACKLIST
+                : currentFragment.getMode();
 
         for (PackageInfo info : pm.getInstalledPackages(0))
         {
@@ -418,7 +858,7 @@ public class MainActivity extends AppCompatActivity
             {
                 String name = (String) info.applicationInfo.loadLabel(pm);
                 String packageName = info.packageName;
-                boolean isEnabled = isPackageEnabled(packageName);
+                boolean isEnabled = isPackageEnabled(packageName, displayMode);
 
                 temp.add(new AppDetails(name, packageName, info.applicationInfo, isEnabled));
             }
@@ -485,22 +925,43 @@ public class MainActivity extends AppCompatActivity
             });
         }
 
+        /*
+         * Keep the user's selected sort order, but place checked/enabled apps
+         * before unchecked/disabled apps. Collections.sort is stable, so the
+         * existing order (name, package name, or blocked count) is preserved
+         * within each group. In AUTO mode every app is enabled, so its current
+         * ordering remains unchanged.
+         */
+        Collections.sort(temp, new Comparator<AppDetails>()
+        {
+            @Override
+            public int compare(AppDetails left, AppDetails right)
+            {
+                boolean leftEnabled = left.isEnabled();
+                boolean rightEnabled = right.isEnabled();
+
+                if (leftEnabled == rightEnabled)
+                {
+                    return 0;
+                }
+                return leftEnabled ? -1 : 1;
+            }
+        });
+
         masterAppList = temp;
     }
 
-    private boolean isPackageEnabled(String pkgName)
+    private boolean isPackageEnabled(String pkgName, MainFragment.FragmentMode mode)
     {
-        if (getCurrentFragment().getMode() == MainFragment.FragmentMode.AUTO)
+        if (mode == MainFragment.FragmentMode.AUTO)
         {
             return true;
         }
 
-        if (getCurrentFragment().getMode() == MainFragment.FragmentMode.BLACKLIST)
-        {
-            return modPref.getBoolean(pkgName, false);
-        }
-
-        return modPref.getBoolean(Common.getWhiteListKey(pkgName), false);
+        String key = mode == MainFragment.FragmentMode.BLACKLIST
+                ? pkgName
+                : Common.getWhiteListKey(pkgName);
+        return getProposedBoolean(key, false, true);
     }
 
     private void filterAppList(String keyword)

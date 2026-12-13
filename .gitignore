@@ -30,3 +30,7 @@ local.properties
 *.iws
 .idea/
 .vscode/
+# Local production signing keys (never commit these)
+*.keystore
+*.jks
+!app/debug.keystore

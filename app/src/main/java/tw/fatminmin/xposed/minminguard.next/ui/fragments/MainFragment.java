@@ -1,6 +1,5 @@
 package tw.fatminmin.xposed.minminguard.next.ui.fragments;
 
-import android.content.SharedPreferences;
 import android.os.Bundle;
 import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.LinearLayoutManager;
@@ -12,9 +11,6 @@ import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.TextView;
 
-import com.google.android.material.snackbar.Snackbar;
-
-import tw.fatminmin.xposed.minminguard.next.Common;
 import tw.fatminmin.xposed.minminguard.next.FrameworkInfo;
 import tw.fatminmin.xposed.minminguard.next.R;
 import tw.fatminmin.xposed.minminguard.next.blocker.Util;
@@ -24,7 +20,7 @@ import tw.fatminmin.xposed.minminguard.next.ui.models.AppDetails;
 
 import java.util.ArrayList;
 
-public class MainFragment extends Fragment
+public class    MainFragment extends Fragment
 {
 
     public boolean isAlive = false;
@@ -32,7 +28,6 @@ public class MainFragment extends Fragment
     private FragmentMode mMode;
     private Button mBtnMode;
     private AppsAdapter adapter;
-    private SharedPreferences mModPref;
     private View mBatchBar;
     private TextView mTxtBatchCount;
     private Button mBtnBatchSelectAll;
@@ -41,11 +36,7 @@ public class MainFragment extends Fragment
         @Override
         public void onClick(View v)
         {
-            mModPref.edit().putString(Common.KEY_MODE, Common.getModeString(mMode)).apply();
-            adapter.notifyDataSetChanged();
-            String[] titles = getResources().getStringArray(R.array.mode_array);
-            String modeName = mMode.ordinal() < titles.length ? titles[mMode.ordinal()] : "";
-            Snackbar.make(v, getString(R.string.msg_mode_applied, modeName), Snackbar.LENGTH_SHORT).show();
+            mainActivity.applyPendingChanges(mMode);
         }
     };
 
@@ -89,8 +80,6 @@ public class MainFragment extends Fragment
     {
 
         mainActivity = (MainActivity) getActivity();
-        mModPref = mainActivity.modPref;
-
         View view = inflater.inflate(R.layout.fragment_main, container, false);
 
         TextView mTxtXposedEnabled = view.findViewById(R.id.txt_xposed_enable);
@@ -172,21 +161,8 @@ public class MainFragment extends Fragment
             exitSelectionMode();
             return;
         }
-        SharedPreferences.Editor editor = mModPref.edit();
-        for (String pkg : selected)
-        {
-            if (mMode == FragmentMode.BLACKLIST)
-            {
-                editor.putBoolean(pkg, enable);
-            }
-            else if (mMode == FragmentMode.WHITELIST)
-            {
-                editor.putBoolean(Common.getWhiteListKey(pkg), enable);
-            }
-        }
-        editor.apply();
+        adapter.stagePackagesEnabled(selected, enable);
         exitSelectionMode();
-        mainActivity.refresh(false);
     }
 
     /** Clears the selection but keeps the bar visible (it is the default UI now). */

@@ -1,15 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Monochrome layer for Android 13+ themed launcher icons: the MMG Next
-     octagon badge with an "M" cutout (even-odd fill), mirroring the white
-     octagon + red "MMG" text of the full-color design. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-        android:width="108dp"
-        android:height="108dp"
-        android:viewportWidth="108"
-        android:viewportHeight="108">
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
     <path
-            android:fillColor="#FFFFFFFF"
-            android:fillType="evenOdd"
-            android:pathData="M85.4,41 L67,22.6 L41,22.6 L22.6,41 L22.6,67 L41,85.4 L67,85.4 L85.4,67 Z
-                M40,72 L40,36 L54,58 L68,36 L68,72 Z"/>
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="6"
+        android:strokeLineJoin="round"
+        android:pathData="M34,10 L74,10 L98,34 L98,74 L74,98 L34,98 L10,74 L10,34 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M28,70 L41,37 L50,37 L64,70 L54,70 L51,62 L40,62 L37,70 Z M43,54 L48,54 L45.5,46 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M57,37 L69,37 C80,37 87,44 87,54 C87,65 80,72 69,72 L57,72 Z M66,45 L66,64 L69,64 C75,64 78,60 78,54 C78,48 75,45 69,45 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M19,83 L82,20 L90,28 L27,91 Z" />
 </vector>

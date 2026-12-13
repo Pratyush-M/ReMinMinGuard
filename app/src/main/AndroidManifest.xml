@@ -16,7 +16,6 @@
             <category android:name="android.intent.category.LAUNCHER"/>
         </intent>
     </queries>
-
     <application
             android:name=".MyApplication"
             android:allowBackup="true"
@@ -68,7 +67,10 @@
             android:name=".MinMinSettingsProvider"
             android:authorities="tw.fatminmin.xposed.minminguard.next.settings"
             android:enabled="true"
-            android:exported="true" />
+            android:exported="false">
+        <grant-uri-permission android:pathPrefix="/prefs/" />
+
+        </provider>
 
         <meta-data
                 android:name="xposedmodule"

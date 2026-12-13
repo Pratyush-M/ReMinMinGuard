@@ -2,15 +2,23 @@ plugins {
     id 'com.android.application'
 }
 
+def releaseStorePassword = System.getenv("KEYSTORE_PASS") ?: ""
+def releaseKeyPassword = System.getenv("KEY_PASS") ?: ""
+def releaseKeyAlias = System.getenv("KEY_ALIAS") ?: ""
+def releaseStoreFile = System.getenv("KEYSTORE_FILE") ?: "reminminguard-release.jks"
+def releaseSigningConfigured = !releaseStorePassword.isEmpty()
+        && !releaseKeyPassword.isEmpty()
+        && !releaseKeyAlias.isEmpty()
+
 android {
     namespace 'tw.fatminmin.xposed.minminguard.next'
 
     signingConfigs {
         release {
-            keyAlias System.getenv("KEY_ALIAS") ?: 'minminguard'
-            keyPassword System.getenv("KEYSTORE_PASS")
-            storeFile file(System.getenv("KEYSTORE_FILE") ?: 'minminguard.keystore')
-            storePassword System.getenv("KEY_PASS")
+            storeFile file(releaseStoreFile)
+            storePassword releaseStorePassword
+            keyAlias releaseKeyAlias
+            keyPassword releaseKeyPassword
         }
         debug {
             storeFile file("debug.keystore")
@@ -33,10 +41,9 @@ android {
     buildTypes {
         release {
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
-            /* Sign with the real release key when the signing secrets are present
-               (set in CI); otherwise produce an unsigned APK that CI signs with
-               uber-apk-signer, matching the historical flow. */
-            if (System.getenv("KEYSTORE_PASS") != null && System.getenv("KEY_PASS") != null) {
+            // Release builds are signed only when all dedicated signing values are provided.
+            // The release workflow enforces these secrets before publishing a tagged build.
+            if (releaseSigningConfigured) {
                 signingConfig signingConfigs.release
             }
         }

@@ -10,7 +10,7 @@ import android.database.MatrixCursor;
 import android.net.Uri;
 import android.os.Binder;
 import android.os.Build;
-
+import android.util.Log;
 import java.util.List;
 
 public final class MinMinSettingsProvider extends ContentProvider
@@ -30,12 +30,19 @@ public final class MinMinSettingsProvider extends ContentProvider
 
     @Override
     public Cursor query(
+
             Uri uri,
             String[] projection,
             String selection,
             String[] selectionArgs,
             String sortOrder)
     {
+        Log.i(
+                "ReMinMinGuardProvider",
+                "QUERY ENTER: uri=" + uri
+                        + ", callingUid=" + Binder.getCallingUid()
+                        + ", callingPackage=" + getCallingPackage()
+        );
         // Identify and authenticate the requesting application.
         String caller = getCallingPackage();
 
@@ -115,11 +122,18 @@ public final class MinMinSettingsProvider extends ContentProvider
                 urlEnabled ? 1 : 0,
                 customPrefixes
         });
-
+        Log.i(
+                "ReMinMinGuardProvider",
+                "QUERY RETURN: caller=" + caller
+                        + ", mode=" + mode
+                        + ", enabled=" + enabled
+                        + ", urlEnabled=" + urlEnabled
+                        + ", rows=" + cursor.getCount()
+        );
         return cursor;
     }
 
-    private static boolean isEnabled(
+    static boolean isEnabled(
             SharedPreferences prefs,
             String packageName,
             String mode)

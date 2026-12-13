@@ -1,8 +1,13 @@
 package tw.fatminmin.xposed.minminguard.next;
 
+import android.content.ContentResolver;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.UriPermission;
+import android.content.pm.PackageManager;
 import android.os.Build;
+import android.os.Process;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -132,12 +137,131 @@ public class Main implements IXposedHookZygoteInit, IXposedHookLoadPackage
         return settings == null ? "" : settings.userBlockPrefixes;
     }
 
+    /**
+     * Accept the persistable read grant for this target application's settings URI.
+     *
+     * The provider offers the grant through SettingsUriGrantManager. This must run
+     * inside the target application's process, using that application's Context,
+     * before querying the non-exported settings provider.
+     */
+    private static void persistSettingsGrant(
+            Context context,
+            Uri settingsUri,
+            String packageName)
+    {
+        if (context == null || settingsUri == null)
+        {
+            return;
+        }
+
+        /*
+         * Keep this check for diagnostics only. On the tested Android 17 ROM,
+         * checkUriPermission() can report DENIED for a newly re-issued grant
+         * even though dumpsys shows the target URI grant. Do not use that
+         * result to skip takePersistableUriPermission().
+         */
+        int permissionResult = context.checkUriPermission(
+                settingsUri,
+                Process.myPid(),
+                Process.myUid(),
+                Intent.FLAG_GRANT_READ_URI_PERMISSION
+        );
+
+        XposedBridge.log(
+                "ReMinMinGuard: URI READ CHECK: package=" + packageName
+                        + ", result="
+                        + (permissionResult == android.content.pm.PackageManager.PERMISSION_GRANTED
+                        ? "GRANTED" : "DENIED")
+                        + ", uri=" + settingsUri
+        );
+
+        ContentResolver resolver = context.getContentResolver();
+
+        try
+        {
+            // It is already persistent; no need to take it again on every app launch.
+            for (UriPermission permission : resolver.getPersistedUriPermissions())
+            {
+                if (settingsUri.equals(permission.getUri())
+                        && permission.isReadPermission())
+                {
+                    return;
+                }
+            }
+
+            resolver.takePersistableUriPermission(
+                    settingsUri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+            );
+
+            boolean persistedReadGrantFound = false;
+            for (UriPermission permission : resolver.getPersistedUriPermissions())
+            {
+                if (settingsUri.equals(permission.getUri())
+                        && permission.isReadPermission())
+                {
+                    persistedReadGrantFound = true;
+                    break;
+                }
+            }
+
+            XposedBridge.log(
+                    "ReMinMinGuard: PERSISTABLE URI TAKE: package=" + packageName
+                            + ", result=SUCCESS"
+                            + ", persistedRead=" + persistedReadGrantFound
+                            + ", uri=" + settingsUri
+            );
+        }
+        catch (SecurityException e)
+        {
+            XposedBridge.log(
+                    "ReMinMinGuard: PERSISTABLE URI TAKE: package=" + packageName
+                            + ", result=FAILED"
+                            + ", exception=" + e
+                            + ", uri=" + settingsUri
+            );
+        }
+        catch (RuntimeException e)
+        {
+            XposedBridge.log(
+                    "ReMinMinGuard: PERSISTABLE URI TAKE: package=" + packageName
+                            + ", result=ERROR"
+                            + ", exception=" + e
+                            + ", uri=" + settingsUri
+            );
+        }
+    }
+
     private static AppSettings readAppSettings(Context context, String packageName)
     {
         Uri settingsUri = Uri.parse(
                 "content://tw.fatminmin.xposed.minminguard.next.settings/prefs/"
                         + Uri.encode(packageName)
         );
+        //directly test provider visibility
+        try
+        {
+            android.content.pm.ProviderInfo providerInfo =
+                    context.getPackageManager().resolveContentProvider(
+                            settingsUri.getAuthority(), 0);
+
+            Util.log(MY_PACKAGE_NAME,
+                    "SETTINGS PROVIDER VISIBILITY: package=" + packageName
+                            + ", visible=" + (providerInfo != null)
+                            + (providerInfo == null ? ""
+                            : ", providerPackage=" + providerInfo.packageName
+                            + ", exported=" + providerInfo.exported));
+        }
+        catch (Throwable e)
+        {
+            Util.log(MY_PACKAGE_NAME,
+                    "SETTINGS PROVIDER VISIBILITY ERROR for "
+                            + packageName + ": " + e);
+        }
+        //directly test provider visibility
+
+        // Accept this target's persistable read grant before querying the provider.
+        persistSettingsGrant(context, settingsUri, packageName);
 
         try (Cursor cursor = context.getContentResolver().query(
                 settingsUri,
@@ -146,9 +270,32 @@ public class Main implements IXposedHookZygoteInit, IXposedHookLoadPackage
                 null,
                 null))
         {
-            if (cursor == null || !cursor.moveToFirst())
+            if (cursor == null)
             {
-                throw new IllegalStateException("Settings provider returned no data");
+                XposedBridge.log(
+                        "SETTINGS QUERY RESULT: cursor=NULL, uri=" + settingsUri
+                );
+
+                throw new IllegalStateException(
+                        "Settings provider returned NULL cursor"
+                );
+            }
+
+            int rowCount = cursor.getCount();
+            boolean hasFirstRow = cursor.moveToFirst();
+
+            XposedBridge.log(
+                    "SETTINGS QUERY RESULT: cursor=NULL=false"
+                            + ", rows=" + rowCount
+                            + ", hasFirstRow=" + hasFirstRow
+                            + ", uri=" + settingsUri
+            );
+
+            if (!hasFirstRow)
+            {
+                throw new IllegalStateException(
+                        "Settings provider returned EMPTY cursor"
+                );
             }
 
             String mode = cursor.getString(
