@@ -24,10 +24,16 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
+      # Android 17 (API 37) is currently distributed in the preview channel.
+      # Let setup-android configure the SDK and accept licenses, then install
+      # the platform explicitly from Canary instead of the default stable channel.
+      - name: Set up Android SDK tools
         uses: android-actions/setup-android@v4
         with:
-          packages: 'platforms;android-37'
+          accept-android-sdk-licenses: true
+
+      - name: Install Android 17 SDK platform (preview channel)
+        run: sdkmanager --install "platforms;android-37" --channel=3
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
