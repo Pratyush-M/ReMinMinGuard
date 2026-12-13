@@ -15,6 +15,7 @@ android {
 
     signingConfigs {
         release {
+            storeType "JKS"
             storeFile file(releaseStoreFile)
             storePassword releaseStorePassword
             keyAlias releaseKeyAlias
