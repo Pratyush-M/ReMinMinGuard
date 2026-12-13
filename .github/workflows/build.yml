@@ -6,6 +6,12 @@ on:
     tags: [ 'v*' ]
   pull_request:
   workflow_dispatch:
+    inputs:
+      validate_release_signing:
+        description: 'Build and validate a signed APK without publishing a GitHub Release'
+        required: true
+        type: boolean
+        default: false
 
 jobs:
   build:
@@ -30,18 +36,14 @@ jobs:
           accept-android-sdk-licenses: true
 
       - name: Install Android 17 SDK platform (preview channel)
-        shell: bash
         run: |
           set -euo pipefail
           sdkmanager --install "platforms;android-37.0" --channel=3
-
-          # Android SDK publishes API 37 under android-37.0, while this
-          # project's AGP 8.13 compileSdk lookup expects the android-37 path.
-          # Provide the expected path without copying the platform files.
-          if [[ ! -e "$ANDROID_SDK_ROOT/platforms/android-37" ]]; then
-            ln -s android-37.0 "$ANDROID_SDK_ROOT/platforms/android-37"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}"
+          if [ ! -d "$SDK_ROOT/platforms/android-37" ] && [ -d "$SDK_ROOT/platforms/android-37.0" ]; then
+            ln -s android-37.0 "$SDK_ROOT/platforms/android-37"
           fi
-          test -f "$ANDROID_SDK_ROOT/platforms/android-37/android.jar"
+          test -s "$SDK_ROOT/platforms/android-37/android.jar"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -50,11 +52,11 @@ jobs:
         run: chmod +x ./gradlew
 
       - name: Build debug APK
-        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        if: ${{ !startsWith(github.ref, 'refs/tags/') && !(github.event_name == 'workflow_dispatch' && inputs.validate_release_signing) }}
         run: ./gradlew assembleDebug
 
       - name: Upload debug APK
-        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        if: ${{ !startsWith(github.ref, 'refs/tags/') && !(github.event_name == 'workflow_dispatch' && inputs.validate_release_signing) }}
         uses: actions/upload-artifact@v4
         with:
           name: ReMinMinGuard-debug-${{ github.sha }}
@@ -62,7 +64,7 @@ jobs:
           if-no-files-found: error
 
       - name: Validate release signing secrets and prepare keystore
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: ${{ startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.validate_release_signing) }}
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
@@ -81,9 +83,10 @@ jobs:
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > app/reminminguard-release.jks
           test -s app/reminminguard-release.jks
           chmod 600 app/reminminguard-release.jks
+          keytool -list -keystore app/reminminguard-release.jks -storetype JKS -storepass "$KEYSTORE_PASS" -alias "$KEY_ALIAS" >/dev/null
 
       - name: Build signed release APK
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: ${{ startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.validate_release_signing) }}
         env:
           KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
           KEY_PASS: ${{ secrets.KEY_PASS }}
@@ -95,9 +98,23 @@ jobs:
           test -s app/build/outputs/apk/release/app-release.apk
 
           mkdir -p dist
-          cp app/build/outputs/apk/release/app-release.apk "dist/ReMinMinGuard-${GITHUB_REF_NAME}.apk"
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+            cp app/build/outputs/apk/release/app-release.apk "dist/ReMinMinGuard-signed-test-${GITHUB_SHA}.apk"
+            APK_NAME="ReMinMinGuard-signed-test-${GITHUB_SHA}.apk"
+          else
+            cp app/build/outputs/apk/release/app-release.apk "dist/ReMinMinGuard-${GITHUB_REF_NAME}.apk"
+            APK_NAME="ReMinMinGuard-${GITHUB_REF_NAME}.apk"
+          fi
           cd dist
-          sha256sum "ReMinMinGuard-${GITHUB_REF_NAME}.apk" > SHA256SUMS.txt
+          sha256sum "$APK_NAME" > SHA256SUMS.txt
+
+      - name: Upload signed release test artifact
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.validate_release_signing }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ReMinMinGuard-signed-release-test-${{ github.sha }}
+          path: dist/*
+          if-no-files-found: error
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
