@@ -1,194 +1,136 @@
 <p align="center">
-  <img src="images/ic_launcher.png" alt="ReMinMinGuard" />
+  <img src="images/reminminguard-logo.png" alt="ReMinMinGuard logo" width="180" />
 </p>
 
-# ReMinMinGuard
-
-> **ReMinMinGuard** is a community-maintained fork of
-> [MinMinGuard Next](https://github.com/rushiranpise/MinMinGuard-Next), itself a continuation
-> of the original [MinMinGuard](http://forum.xda-developers.com/xposed/modules/xposed-minminguard-v1-7-0-cancelled-t2597332)
-> Xposed module. ReMinMinGuard preserves the upstream ad-blocking engine while maintaining
-> compatibility work and user-interface improvements for current Android and Xposed runtimes.
-
-- [Introduction](#introduction)
-- [Compatibility](#compatibility)
-- [Installation](#installation)
-- [Applying app-selection changes](#applying-app-selection-changes)
-- [Discussion and Supports](#discussion-and-supports)
-- [Developing and Contributing](#developing-and-contributing)
-- [Building](#building)
-- [Release signing](#release-signing)
-- [Legal and Licensing](#legal-and-licensing)
-
-## Introduction
-
-ReMinMinGuard is an ad-remover made with the Xposed Framework for Android. It can completely remove both the ads inside apps and the empty space caused by those ads. Conventional ads-removing apps are only able to block the ad content, but the space taken by the ad will still remain unused (black). ReMinMinGuard successfully removes that black space, which extends the app window and makes your user-experience better!
+<h1 align="center">ReMinMinGuard</h1>
 
 <p align="center">
-  <img src="images/compare.png" alt="Comparison" width="600" />
+  Per-app ad blocking for Android, powered by an Xposed-compatible framework.
 </p>
-
-How it works:
-
-- **API-based blocking** – intercepts the ad SDK calls (`loadAd`, `displayAd`, `showInterstitial`, ...) of 50+ ad networks and returns empty results / removes the banner views.
-- **Name-based blocking** – watches `ViewGroup.addView()` / `LayoutInflater.inflate()` for known ad view classes and collapses them.
-- **URL filtering** – optional per-app WebView filtering using the bundled host/pattern lists.
-- **Per-app control** – Auto / Blacklist / Whitelist modes with per-app toggles and blocking statistics.
-
-## Compatibility
-
-- **Android 5.0 – 17 (API 21 – 37)**.
-- **Framework**: Xposed-compatible runtimes, with **LSPosed** or **Vector** recommended.
-- **Root**: Root is optional. ReMinMinGuard works with the manual force-stop workflow without root. The main screen includes an explicit **Check root access** action to test whether `su` is available.
-
-### Installation
-
-1. Download and install the latest APK from the [Releases](https://github.com/Pratyush-M/ReMinMinGuard/releases) page.
-2. Open LSPosed / Vector and enable ReMinMinGuard.
-3. In the module scope, select **Android System Framework** and the applications where you want ad blocking. **Do not select ReMinMinGuard itself**.
-4. Reboot the device.
-5. Open ReMinMinGuard and choose Auto, Blacklist, or Whitelist mode.
 
 <p align="center">
-  <img src="images/lsposed-scope.jpg" alt="ReMinMinGuard enabled in LSPosed with System Framework and target apps selected" width="360" />
+  <a href="https://github.com/Pratyush-M/ReMinMinGuard/releases">Latest releases</a>
+  · <a href="https://github.com/Pratyush-M/ReMinMinGuard/issues">Report an issue</a>
+  · <a href="LICENSE">GPL-3.0 license</a>
 </p>
-<p align="center"><em>Enable the module for Android System Framework and the target applications. ReMinMinGuard itself does not need to be in scope.</em></p>
 
-### Applying app-selection changes
+ReMinMinGuard is a community-maintained Android Xposed module that blocks supported in-app ads. It combines API-level hooks with ad-view detection to suppress supported ad components and collapse the space they occupy. Blocking can be controlled per application, with optional URL filtering and per-app blocking statistics.
 
-App enable/disable selections are staged until you press **Apply**. When a change affects an application, ReMinMinGuard opens that application's Android App Info page so you can manually tap **Force stop**. Return to ReMinMinGuard and confirm each step; settings are committed only after the confirmation flow completes. Cancelling leaves the previous saved configuration unchanged. Applications that are not running may have Force stop disabled by Android.
-## Discussion and Supports
+## Features
 
-If you have any idea or need some support, you are welcome to open an issue on the
-[GitHub repository](https://github.com/Pratyush-M/ReMinMinGuard). For the original (discontinued)
-MinMinGuard project, see the
-[Xda Developers forum](http://forum.xda-developers.com/xposed/modules/xposed-minminguard-v1-7-0-cancelled-t2597332).
+- **Per-app control:** choose Auto, Blacklist, or Whitelist mode and configure individual applications.
+- **API-based ad blocking:** hooks supported advertising SDK methods to prevent ad loading or display.
+- **Ad-view handling:** detects supported ad view classes and removes or collapses them, including the space they occupy.
+- **Optional URL filtering:** enable WebView URL filtering for individual applications.
+- **Per-app statistics:** view detected ad networks and the number of ads blocked for an application.
+- **Runtime status:** see whether the System Framework hook has reported successfully for the current boot, and optionally check whether the app can execute a root command.
 
-## Developing and Contributing
+Ad blocking depends on the SDKs and ad implementations used by each app. Not every ad format or application is guaranteed to be supported.
 
-### Adding a new ad network into support
+## Screenshots
 
-You may find some apps' ads are not blocked by ReMinMinGuard. This usually happens because the app
-uses an ad SDK that is not yet supported (e.g. a local ad provider, or a new SDK). Adding support
-for a new network is a small, self-contained task:
+### ReMinMinGuard — Blacklist mode
 
-1.  **Find the ad SDK inside a real app.** Install an app that still shows ads and pull its APK
-    (`adb pull` or an APK extractor). Open the classes with a decompiler (jadx / APKTool) and look
-    for the SDK's package root (e.g. `com.something.sdk.ads`). Identify the **banner view class**
-    (e.g. `...AdView`) and the **loading/showing methods** (`loadAd`, `showInterstitial`, ...).
-2.  **Create a blocker class** in
-    `app/src/main/java/tw/fatminmin/xposed/minminguard.next/blocker/adnetwork/`, extending `Blocker`.
-3.  **Register it** in the `blockers` array in `Main.java`.
-4.  **Build, install, enable, and test** in LSPosed (see below).
+<p align="center">
+  <img src="images/screenshot-blacklist.jpg" alt="ReMinMinGuard main screen in Blacklist mode, showing framework and root status, per-app switches, blocked-ad counts, and Apply" width="360" />
+</p>
 
-#### The `Blocker` contract
+In Blacklist mode, only applications switched **ON** are selected for blocking. The main screen also shows runtime status, per-app blocked-ad counts, and the **Apply** action.
 
-```java
-public abstract class Blocker {
-    abstract public boolean handleLoadPackage(final String packageName, XC_LoadPackage.LoadPackageParam lpparam);
-    abstract public String getBanner();
-    abstract public String getBannerPrefix();
-    public String getName() { return getClass().getSimpleName(); }
-}
-```
+### Per-app details
 
-- `handleLoadPackage` – **API-based blocking**. Hook the SDK's ad-loading methods and neuter them.
-- `getBanner` / `getBannerPrefix` – **name-based blocking**. Return the banner view class name and
-  its package prefix so the `ViewGroup.addView()` / `LayoutInflater.inflate()` hooks can collapse
-  the ad's empty space. Return `null`/`null` to skip name-based blocking.
+<p align="center">
+  <img src="images/screenshot-app-details.jpg" alt="Per-app details dialog showing ad networks, ads blocked, and the URL filtering switch" width="360" />
+</p>
 
-#### The `ApiBlocking` helpers
+Open an application's details to view its reported ad networks and blocked-ad count, and to enable or disable URL filtering for that app.
 
-All helpers return `true` when the target class/method was actually hooked:
+### LSPosed scope
 
-| Helper | What it does |
-|---|---|
-| `removeBanner(pkg, cls, func, lp)` | Hooks a banner method and makes it a no-op so the view collapses |
-| `removeBannerWithResult(pkg, cls, func, result, lp)` | Same, but the method returns `result` |
-| `blockAdFunction(pkg, cls, func, lp)` | Blocks a method by short-circuiting it |
-| `blockAdFunctionExact(pkg, cls, func, param..., lp)` | Blocks only the overload matching the given parameters |
-| `blockAdFunctionWithResult(pkg, cls, func, result, lp)` | Blocks and returns `result` instead of executing |
-| `blockAdFunctionWithResultExact(pkg, cls, func, params..., result, lp)` | Same, with exact-parameter matching |
+<p align="center">
+  <img src="images/screenshot-lsposed-scope.jpg" alt="LSPosed module scope with ReMinMinGuard enabled for System Framework and selected target applications" width="360" />
+</p>
 
-`Util.log(pkg, msg)` writes to the Xposed log – use it to debug whether a hook fired.
+Enable ReMinMinGuard and select **System Framework** plus the applications you want it to handle. **ReMinMinGuard itself does not need to be selected.**
 
-#### Example: the current `Flurry` blocker
+## Requirements and compatibility
 
-```java
-public class Flurry extends Blocker {
-  public static final String BANNER = "com.flurry.android.FlurryAds";
-  public static final String BANNER_PREFIX = "com.flurry.android";
-  public static final String NATIVE_AD = "com.flurry.android.ads.FlurryAdNative";
+- **Android:** minimum installation level is Android 5.0 (API 21). The project is currently built with Android SDK 37 and targets SDK 36.
+- **Xposed runtime:** LSPosed or Vector is recommended. Other Xposed-compatible runtimes may work, but behaviour can vary by Android version, ROM, and framework implementation.
+- **Module scope:** Android System Framework and the target applications must be selected in the framework manager.
 
-  @Override public String getBannerPrefix() { return BANNER_PREFIX; }
-  @Override public String getBanner() { return BANNER; }
+ReMinMinGuard is a module, not a standalone ad-blocking service. Install and configure a compatible Xposed runtime for your device before enabling the module.
 
-  public boolean handleLoadPackage(final String packageName, LoadPackageParam lpparam) {
-    boolean result = false;
-    result |= ApiBlocking.removeBanner(packageName, BANNER, "displayAd", lpparam);
-    result |= ApiBlocking.blockAdFunction(packageName, BANNER, "fetchAd", lpparam);
-    result |= ApiBlocking.blockAdFunction(packageName, NATIVE_AD, "fetchAd", lpparam);
-    return result;
-  }
-}
-```
+## Installation
 
-#### Activating your blocker
+1. Install a compatible Xposed runtime and its manager for your Android device. Complete the runtime's own setup first.
+2. Download the latest ReMinMinGuard APK from the [GitHub Releases](https://github.com/Pratyush-M/ReMinMinGuard/releases) page and install it.
+3. Open LSPosed / Vector and enable the ReMinMinGuard module.
+4. In the module's scope, select **Android System Framework** and each target application where you want ad blocking.
+5. Do **not** add the ReMinMinGuard app itself to the scope.
+6. Reboot the device.
+7. Open ReMinMinGuard, confirm that the framework status is active, and choose Auto, Blacklist, or Whitelist mode.
 
-Add it to the `blockers` array in `Main.java` – this is the ONLY registration point:
+### Choosing a mode
 
-```java
-public static Blocker[] blockers = {
-        new Ad2iction(), new Adbert(), new Adcolony(), new Adfurikun(), new AdMarvel(), new AppodealMRAID(), new GoogleAdmob(), new GoogleGms(), new Adtech(), new Amazon(), new Amobee(),
-        new Aotter(), new AppBrain(), new Applovin(), new Appnext(), new Avocarrot(), new Bonzai(), new Chartboost(), new Clickforce(), new Domob(), new Facebook(),
-        new Freewheel(), new Flurry(), new GoogleGmsDoubleClick(), new Hodo(), new Inmobi(), new Intowow(), new Ironsource(), new KuAd(), new mAdserve(), new Madvertise(),
-        new MasAd(), new MdotM(), new Millennial(), new Mobclix(), new MobFox(), new MoPub(), new Nend(), new Og(), new Onelouder(), new OpenX(), new SmartAdserver(), new SourcekitMRAID(),
-        new Startapp(), new Tapfortap(), new TWMads(), new UnityAds(), new Vpadn(), new Vpon(), new Vungle(), new Waystorm(), new Yandex(),
-        // new MyNewNetwork()  <-- add yours here
-};
-```
+- **Auto:** apply blocking to all applications covered by the module's scope.
+- **Blacklist:** block ads only in applications switched **ON** in ReMinMinGuard.
+- **Whitelist:** block ads generally, except in applications switched **ON** in ReMinMinGuard.
 
-#### Testing
+The framework scope and the in-app mode work together: the framework determines which app processes receive the module, while the selected mode determines whether ReMinMinGuard applies its blocking behaviour in those apps.
 
-1. Build and install the debug APK.
-2. In LSPosed, enable the module and add the test app to its scope (or use **Auto** mode).
-3. Reboot, open the test app, and check `LSPosed log` for your `Util.log` messages.
-4. If the ad is gone **and** the empty space collapses, your blocker works. If only the ad content
-   is gone but the space remains, your `getBanner()`/`getBannerPrefix()` need fixing (name-based
-   blocking is what removes the empty banner space).
+## Applying app-selection changes
 
-## Building
+App-selection changes are staged until you tap **Apply**. In v3.0.1, when a change affects an application, ReMinMinGuard opens that application's Android App Info page so you can tap **Force stop**. Return to ReMinMinGuard and complete the confirmation flow for the affected app(s).
 
-Requirements: JDK 17, Android SDK with platform **android-37** (Android 17).
+The new settings are committed only after the confirmation flow completes. Cancelling the flow leaves the previously saved configuration unchanged. Android may show the Force stop action as unavailable for an app that is not currently running.
+
+## Framework and root status
+
+The status bar reports two independent checks:
+
+- **Framework:** ReMinMinGuard reports **active** after its System Framework hook has initialized and its status report has been saved for the current boot. If it remains inactive, check that the module is enabled, System Framework is in scope, and the device has been rebooted after changing the scope.
+- **Root:** the status starts as **not checked**. Tap **Check root access** to run an explicit `su -c id` test. The result can be available, permission denied, unavailable, or check failed. Approve the request in your root manager if it asks.
+
+The root check is separate from framework detection. In v3.0.1, root access is **not** used to automate the Force stop step; the manual App Info workflow remains the supported Apply flow. The check only tests whether a privileged command can run.
+
+## Troubleshooting
+
+### Framework shows “not active”
+
+1. Confirm that ReMinMinGuard is enabled in LSPosed / Vector.
+2. Confirm **Android System Framework** is selected in the module scope.
+3. Confirm the target application is selected as well.
+4. Reboot after changing the scope, then unlock the device and open ReMinMinGuard again.
+5. ReMinMinGuard itself does not need to be in the module scope.
+
+### Root shows “not checked” or unavailable
+
+Tap **Check root access** to perform the test. If your root manager displays a permission prompt, grant or deny it as intended. A root result does not determine whether the Xposed framework is active.
+
+### Ads are still visible in an application
+
+Check that the application is included in the Xposed module scope and enabled according to the selected mode. Some apps use ad SDKs or implementations that are not currently covered. When reporting an issue, include the app version, Android version, ROM, Xposed runtime, and relevant framework logs. Do not include private account information in logs.
+
+## Building from source
+
+Requirements:
+
+- JDK 17
+- Android SDK platform 37
+
+Build a debug APK:
 
 ```bash
-./gradlew assembleDebug          # debug APK
-./gradlew assembleRelease        # unsigned unless release signing values are configured
+./gradlew assembleDebug
 ```
 
-### Release signing
+The debug APK is generated at `app/build/outputs/apk/debug/app-debug.apk`.
 
-Production release APKs are signed with a dedicated ReMinMinGuard release key. **Never commit the
-keystore or its passwords to this repository.** The automated release workflow requires these
-GitHub Actions secrets before it will publish a tagged build:
+Production release builds are signed by the GitHub Actions release workflow. The release keystore and signing credentials must be configured as repository secrets; never commit a keystore or signing passwords to the repository.
 
-- `KEYSTORE_BASE64` – base64-encoded contents of the private `.jks` keystore.
-- `KEYSTORE_PASS` – keystore password.
-- `KEY_PASS` – private-key password.
-- `KEY_ALIAS` – key alias inside the keystore.
+## Credits and license
 
-Push a version tag such as `v3.0.0` after the source commit is ready. GitHub Actions builds the signed
-release APK and publishes it with a SHA-256 checksum. Ordinary branch pushes and pull requests build
-a debug APK only.
+ReMinMinGuard is based on the ad-blocking work of [MinMinGuard Next](https://github.com/rushiranpise/MinMinGuard-Next), which continues the original [MinMinGuard](https://forum.xda-developers.com/t/xposed-minminguard-v1-7-0-cancelled.2597332/) project by fatminmin. We are grateful to the original authors and contributors whose work made this fork possible.
 
-
-The Xposed API (`de.robv.android.xposed`, API 93) is compiled from the
-[XposedBridge](https://github.com/rovo89/XposedBridge) sources and vendored at
-`app/libs/api-93.jar` – the `api.lsposed.org` maven is frequently offline, so the jar is checked in
-to keep the build hermetic. It is a compile-time stub; the real implementation comes from the
-framework at runtime.
-
-## Legal and Licensing
-
-ReMinMinGuard is licensed under the [GPL-3.0 license](LICENSE). It is a continuation of the
-original MinMinGuard project by fatminmin, which was also GPL-3.0.
+ReMinMinGuard is licensed under the [GNU General Public License v3.0](LICENSE). See the repository's `LICENSE` file for the full license text.
