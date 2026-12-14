@@ -72,7 +72,15 @@
 
         </provider>
 
+        <provider
+                android:name=".FrameworkStatusProvider"
+                android:authorities="tw.fatminmin.xposed.minminguard.next.frameworkstatus"
+                android:enabled="true"
+                android:exported="true"
+                android:permission="android.permission.DUMP"/>
+
         <meta-data
+
                 android:name="xposedmodule"
                 android:value="true"/>
         <meta-data
@@ -83,6 +91,6 @@
                 android:value="Ads blocker"/>
         <meta-data
                 android:name="xposedscope"
-                android:value="android\ntw.fatminmin.xposed.minminguard.next"/>
+                android:value="android"/>
     </application>
 </manifest>

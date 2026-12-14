@@ -37,49 +37,26 @@ How it works:
 
 ## Compatibility
 
-- **Android 5.0 – 17 (API 21 – 37)**, built against Android 17 (compileSdk 37, targetSdk 36).
-- **Framework**: any Xposed-compatible runtime:
-  - **LSPosed** (API 93+) – recommended
-  - **Vector** (the actively maintained LSPosed successor by JingMatrix, API 93+)
-  - Legacy Xposed (API 82+) and EdXposed
-- **Root managers**: Magisk, **KernelSU** and **APatch**.
+- **Android 5.0 – 17 (API 21 – 37)**.
+- **Framework**: Xposed-compatible runtimes, with **LSPosed** or **Vector** recommended.
+- **Root**: Root is optional. ReMinMinGuard works with the manual force-stop workflow without root. The main screen includes an explicit **Check root access** action to test whether `su` is available.
 
-### KernelSU / APatch notes
+### Installation
 
-ReMinMinGuard itself needs no special support code to run on KernelSU or APatch – it is a regular
-LSPosed module. KernelSU/APatch do not include a Zygisk environment, so install a Zygisk provider
-first and then an LSPosed-compatible framework:
+1. Download and install the latest APK from the [Releases](https://github.com/Pratyush-M/ReMinMinGuard/releases) page.
+2. Open LSPosed / Vector and enable ReMinMinGuard.
+3. In the module scope, select **Android System Framework** and the applications where you want ad blocking. **Do not select ReMinMinGuard itself**.
+4. Reboot the device.
+5. Open ReMinMinGuard and choose Auto, Blacklist, or Whitelist mode.
 
-1. Install a Zygisk provider module: **ZygiskNext** or **NeoZygisk** (open-source alternative).
-2. Install **LSPosed** or **Vector** (the framework runs on top of the Zygisk provider).
-3. Install the ReMinMinGuard APK and enable it in the framework's manager app, with the
-   **"Android" system framework checked in the module scope** (required for the Android 11+
-   package-visibility workaround).
-4. Reboot and enable ReMinMinGuard for the apps you want.
-
-The main screen shows the detected framework (LSPosed / Vector / EdXposed, API version) and root
-manager (Magisk / KernelSU / APatch) in the status bar.
-
-## Installation
-
-1. Download the latest APK from the [Releases](https://github.com/Pratyush-M/ReMinMinGuard/releases) page.
-2. Install it as a normal app.
-3. Enable the module in your Xposed framework's manager (LSPosed / Vector / Xposed Installer) and
-   include the **Android system framework** in the module's scope, then reboot.
-4. Open ReMinMinGuard and pick a mode:
-   - **Auto**: block ads in every app.
-   - **Blacklist**: only block in apps you toggle on.
-   - **Whitelist**: block everywhere except apps you toggle on.
-
+<p align="center">
+  <img src="images/lsposed-scope.jpg" alt="ReMinMinGuard enabled in LSPosed with System Framework and target apps selected" width="360" />
+</p>
+<p align="center"><em>Enable the module for Android System Framework and the target applications. ReMinMinGuard itself does not need to be in scope.</em></p>
 
 ### Applying app-selection changes
 
-App enable/disable selections are staged until you press **Apply**. When a change affects an
-application, ReMinMinGuard opens that application's Android App Info page so you can manually
-tap **Force stop**. Return to ReMinMinGuard and confirm each step; settings are committed only
-after the confirmation flow completes. Cancelling leaves the previous saved configuration
-unchanged. Applications that are not running may have Force stop disabled by Android.
-
+App enable/disable selections are staged until you press **Apply**. When a change affects an application, ReMinMinGuard opens that application's Android App Info page so you can manually tap **Force stop**. Return to ReMinMinGuard and confirm each step; settings are committed only after the confirmation flow completes. Cancelling leaves the previous saved configuration unchanged. Applications that are not running may have Force stop disabled by Android.
 ## Discussion and Supports
 
 If you have any idea or need some support, you are welcome to open an issue on the

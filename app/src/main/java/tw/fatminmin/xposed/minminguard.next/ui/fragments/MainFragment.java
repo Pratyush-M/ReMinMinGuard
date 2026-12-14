@@ -12,17 +12,16 @@ import android.widget.Button;
 import android.widget.TextView;
 
 import tw.fatminmin.xposed.minminguard.next.FrameworkInfo;
+import tw.fatminmin.xposed.minminguard.next.RootAccessChecker;
 import tw.fatminmin.xposed.minminguard.next.R;
-import tw.fatminmin.xposed.minminguard.next.blocker.Util;
 import tw.fatminmin.xposed.minminguard.next.ui.MainActivity;
 import tw.fatminmin.xposed.minminguard.next.ui.adapter.AppsAdapter;
 import tw.fatminmin.xposed.minminguard.next.ui.models.AppDetails;
 
 import java.util.ArrayList;
 
-public class    MainFragment extends Fragment
+public class MainFragment extends Fragment
 {
-
     public boolean isAlive = false;
     private MainActivity mainActivity;
     private FragmentMode mMode;
@@ -31,6 +30,10 @@ public class    MainFragment extends Fragment
     private View mBatchBar;
     private TextView mTxtBatchCount;
     private Button mBtnBatchSelectAll;
+    private TextView mTxtRuntime;
+    private Button mBtnCheckRoot;
+    private RootAccessChecker.Status rootStatus = RootAccessChecker.Status.NOT_CHECKED;
+
     private final View.OnClickListener btnModeClick = new View.OnClickListener()
     {
         @Override
@@ -54,15 +57,11 @@ public class    MainFragment extends Fragment
     {
         super.onCreate(savedInstanceState);
         setHasOptionsMenu(true);
-        /* Resolve the mode as early as possible so background refresh()
-           (which calls getMode()) is safe even before the view exists. */
         mMode = FragmentMode.values()[getArguments().getInt("mode")];
     }
 
     public void refreshUI()
     {
-        /* The Apply button is always visible now - clicking it re-applies this
-           tab's mode with a confirmation. Nothing to toggle here. */
         if (mBtnMode != null)
         {
             mBtnMode.setVisibility(View.VISIBLE);
@@ -78,16 +77,15 @@ public class    MainFragment extends Fragment
     @Override
     public View onCreateView(LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState)
     {
-
         mainActivity = (MainActivity) getActivity();
         View view = inflater.inflate(R.layout.fragment_main, container, false);
 
         TextView mTxtXposedEnabled = view.findViewById(R.id.txt_xposed_enable);
-        TextView mTxtRuntime = view.findViewById(R.id.txt_runtime);
+        mTxtRuntime = view.findViewById(R.id.txt_runtime);
+        mBtnCheckRoot = view.findViewById(R.id.btn_check_root);
         TextView mTxtModeInfo = view.findViewById(R.id.txt_mode_info);
         mBtnMode = view.findViewById(R.id.btn_mode);
 
-        /* Short explanation of how the current mode behaves. */
         int modeInfoRes;
         switch (mMode)
         {
@@ -104,23 +102,18 @@ public class    MainFragment extends Fragment
         }
         mTxtModeInfo.setText(modeInfoRes);
 
-        RecyclerView mRecyclerView = view.findViewById(R.id.recycler_view);
+        boolean frameworkActive = FrameworkInfo.isFrameworkActive(getActivity());
+        mTxtXposedEnabled.setVisibility(frameworkActive ? View.GONE : View.VISIBLE);
+        updateRuntimeStatus();
 
-        if (!Util.xposedEnabled())
-        {
-            mTxtXposedEnabled.setVisibility(View.VISIBLE);
-        }
-
-        mTxtRuntime.setText(FrameworkInfo.describe(getActivity()));
-
-        /* setup apply button (always visible; clicking re-applies this tab's mode) */
+        mBtnCheckRoot.setOnClickListener(v -> checkRootAccess());
         mBtnMode.setOnClickListener(btnModeClick);
 
+        RecyclerView mRecyclerView = view.findViewById(R.id.recycler_view);
         mRecyclerView.setLayoutManager(new LinearLayoutManager(mainActivity));
         adapter = new AppsAdapter(getActivity(), mainActivity.masterAppList, mMode);
         mRecyclerView.setAdapter(adapter);
 
-        /* batch selection bar (shown on long-press; hidden in AUTO mode) */
         mBatchBar = view.findViewById(R.id.batch_bar);
         mTxtBatchCount = view.findViewById(R.id.txt_batch_count);
         mBtnBatchSelectAll = view.findViewById(R.id.btn_batch_select_all);
@@ -137,20 +130,53 @@ public class    MainFragment extends Fragment
             updateSelectAllLabel(count);
         });
         adapter.setOnSelectionModeListener(this::enterSelectionMode);
+
         if (mMode == FragmentMode.AUTO)
         {
-            /* selection does not apply in AUTO mode */
             mBatchBar.setVisibility(View.GONE);
         }
         else
         {
-            /* visible by default so batch actions are one tap away */
             mTxtBatchCount.setText(getString(R.string.batch_selected, 0));
             updateSelectAllLabel(0);
         }
 
         isAlive = true;
         return view;
+    }
+
+    private void updateRuntimeStatus()
+    {
+        if (mTxtRuntime != null && getContext() != null)
+        {
+            mTxtRuntime.setText(FrameworkInfo.describe(getContext(), rootStatus));
+        }
+    }
+
+    private void checkRootAccess()
+    {
+        if (mBtnCheckRoot == null)
+        {
+            return;
+        }
+
+        rootStatus = RootAccessChecker.Status.CHECKING;
+        mBtnCheckRoot.setEnabled(false);
+        mBtnCheckRoot.setText(R.string.runtime_root_checking);
+        updateRuntimeStatus();
+
+        RootAccessChecker.check(result ->
+        {
+            if (!isAdded() || mBtnCheckRoot == null)
+            {
+                return;
+            }
+
+            rootStatus = result;
+            mBtnCheckRoot.setEnabled(true);
+            mBtnCheckRoot.setText(R.string.root_check_again);
+            updateRuntimeStatus();
+        });
     }
 
     private void applyBatch(boolean enable)
@@ -165,7 +191,6 @@ public class    MainFragment extends Fragment
         exitSelectionMode();
     }
 
-    /** Clears the selection but keeps the bar visible (it is the default UI now). */
     private void exitSelectionMode()
     {
         if (adapter != null)
@@ -191,7 +216,6 @@ public class    MainFragment extends Fragment
         updateSelectAllLabel(0);
     }
 
-    /** "Select all" flips to "Deselect all" once every app is selected. */
     private void updateSelectAllLabel(int count)
     {
         if (mBtnBatchSelectAll == null || adapter == null)
@@ -202,7 +226,6 @@ public class    MainFragment extends Fragment
         mBtnBatchSelectAll.setText(allSelected ? R.string.batch_deselect_all : R.string.batch_select_all);
     }
 
-    /** Called from the adapter long-press to reveal the batch bar. */
     public void onAdapterSelectionRequested()
     {
         enterSelectionMode();
@@ -215,8 +238,6 @@ public class    MainFragment extends Fragment
 
     public void updateAndNotify(ArrayList<AppDetails> list)
     {
-        /* Guard against a refresh() finishing after the view was destroyed
-           (e.g. activity recreate on theme change / rotation). */
         if (adapter != null)
         {
             adapter.setAppList(list);
@@ -230,6 +251,8 @@ public class    MainFragment extends Fragment
         super.onDestroyView();
         isAlive = false;
         adapter = null;
+        mTxtRuntime = null;
+        mBtnCheckRoot = null;
     }
 
     public enum FragmentMode

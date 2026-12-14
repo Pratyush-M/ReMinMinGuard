@@ -33,10 +33,6 @@ public final class Util
         throw new InstantiationException("This class is not for instantiation");
     }
 
-    public static Boolean xposedEnabled()
-    {
-        return false;
-    }
 
     public static String getAppVersion(Context context)
     {

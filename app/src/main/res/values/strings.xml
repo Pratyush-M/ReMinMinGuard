@@ -46,8 +46,6 @@
         <item>BLACKLIST</item>
         <item>WHITELIST</item>
     </string-array>
-
-    <string name="msg_xposed_not_enabled">Xposed is not enabled</string>
     <string name="msg_enabled_crash_report">Enable crash report</string>
     <string name="msg_show_system_apps">Show system apps</string>
     <string name="msg_show_debug">Show debug info in Xposed log</string>
@@ -105,4 +103,16 @@
     <string name="stats_empty">No blocking data yet. Open some apps that show ads and check back later.</string>
     <string name="stats_apps_count">%1$d apps</string>
     <string name="stats_networks_count">%1$d networks</string>
+    <string name="runtime_framework_active">active</string>
+    <string name="runtime_framework_not_active">not active</string>
+    <string name="runtime_root_not_checked">not checked</string>
+    <string name="runtime_root_checking">checking&#8230;</string>
+    <string name="runtime_root_available">available</string>
+    <string name="runtime_root_denied">permission denied</string>
+    <string name="runtime_root_unavailable">unavailable</string>
+    <string name="runtime_root_failed">check failed</string>
+    <string name="root_check_access">Check root access</string>
+    <string name="root_check_again">Check again</string>
+
+    <string name="msg_xposed_not_enabled">ReMinMinGuard has not reported a successful System Framework hook this boot. Check LSPosed scope and reboot.</string>
 </resources>

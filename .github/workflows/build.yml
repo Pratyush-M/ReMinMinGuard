@@ -121,5 +121,5 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: dist/*
-          body_path: RELEASE-NOTES-v3.0.0.md
+          body_path: RELEASE-NOTES-${{ github.ref_name }}.md
           fail_on_unmatched_files: true
