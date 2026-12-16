@@ -72,12 +72,6 @@
 
         </provider>
 
-        <provider
-                android:name=".FrameworkStatusProvider"
-                android:authorities="tw.fatminmin.xposed.minminguard.next.frameworkstatus"
-                android:enabled="true"
-                android:exported="true"
-                android:permission="android.permission.DUMP"/>
 
         <meta-data
 

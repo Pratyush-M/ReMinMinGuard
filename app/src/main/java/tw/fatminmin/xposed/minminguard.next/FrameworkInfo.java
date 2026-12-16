@@ -1,22 +1,17 @@
 package tw.fatminmin.xposed.minminguard.next;
 
 import android.content.Context;
-import android.content.SharedPreferences;
 import android.os.Build;
 import android.os.SystemClock;
 import android.provider.Settings;
 
 /**
- * Reads the System Framework initialization marker written by FrameworkStatusProvider
+ * Reads the boot-scoped System Framework initialization marker written by the System Server hook
  * and formats the independent root-access status shown in the main screen.
  */
 public final class FrameworkInfo
 {
-    private static final String STATUS_PREFS = "framework_status";
-    private static final String KEY_ACTIVE = "active";
-    private static final String KEY_BOOT_COUNT = "boot_count";
-    private static final String KEY_ELAPSED = "reported_elapsed";
-    private static final String KEY_WALL = "reported_wall";
+    public static final String FRAMEWORK_STATUS_KEY = "reminminguard_framework_status_v1";
 
     private FrameworkInfo()
     {
@@ -32,13 +27,36 @@ public final class FrameworkInfo
 
         try
         {
-            Context storage = getStorageContext(context);
-            SharedPreferences prefs = storage.getSharedPreferences(STATUS_PREFS, Context.MODE_PRIVATE);
-            if (!prefs.getBoolean(KEY_ACTIVE, false))
+            // The marker is written directly by system_server into Settings.Global.
+            // This avoids starting the app process just to reach a ContentProvider
+            // during early boot (which timed out on the tested Android 17 ROM).
+            String marker = Settings.Global.getString(
+                    context.getContentResolver(),
+                    FRAMEWORK_STATUS_KEY
+            );
+            if (marker == null)
             {
                 return false;
             }
 
+            // Parse the three pipe-delimited fields without a regular expression.
+            // This avoids escaping differences between Java string literals and regex syntax.
+            int firstSeparator = marker.indexOf('|');
+            int secondSeparator = firstSeparator < 0
+                    ? -1 : marker.indexOf('|', firstSeparator + 1);
+
+            if (firstSeparator <= 0
+                    || secondSeparator <= firstSeparator + 1
+                    || secondSeparator >= marker.length() - 1
+                    || marker.indexOf('|', secondSeparator + 1) >= 0)
+            {
+                return false;
+            }
+
+            int reportedBootCount = Integer.parseInt(marker.substring(0, firstSeparator));
+            long reportedElapsed = Long.parseLong(
+                    marker.substring(firstSeparator + 1, secondSeparator));
+            long reportedWall = Long.parseLong(marker.substring(secondSeparator + 1));
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N)
             {
                 int currentBootCount = Settings.Global.getInt(
@@ -46,14 +64,15 @@ public final class FrameworkInfo
                         Settings.Global.BOOT_COUNT,
                         -1
                 );
-                int reportedBootCount = prefs.getInt(KEY_BOOT_COUNT, -2);
-                return currentBootCount >= 0 && currentBootCount == reportedBootCount;
+                if (currentBootCount >= 0 && reportedBootCount >= 0)
+                {
+                    return currentBootCount == reportedBootCount;
+                }
             }
 
-            // BOOT_COUNT is unavailable before Android 7. Compare wall-clock and
-            // elapsed-time deltas to reject a marker left behind by a previous boot.
-            long elapsedDelta = SystemClock.elapsedRealtime() - prefs.getLong(KEY_ELAPSED, -1L);
-            long wallDelta = System.currentTimeMillis() - prefs.getLong(KEY_WALL, -1L);
+            // Fallback for devices where BOOT_COUNT is unavailable.
+            long elapsedDelta = SystemClock.elapsedRealtime() - reportedElapsed;
+            long wallDelta = System.currentTimeMillis() - reportedWall;
             return elapsedDelta >= 0L
                     && wallDelta >= 0L
                     && Math.abs(wallDelta - elapsedDelta) <= 120000L;
@@ -102,10 +121,4 @@ public final class FrameworkInfo
         return context.getString(R.string.msg_runtime, framework, root);
     }
 
-    static Context getStorageContext(Context context)
-    {
-        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
-                ? context.createDeviceProtectedStorageContext()
-                : context;
-    }
 }
