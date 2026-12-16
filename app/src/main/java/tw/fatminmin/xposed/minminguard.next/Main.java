@@ -1,17 +1,15 @@
 package tw.fatminmin.xposed.minminguard.next;
 
-import android.content.BroadcastReceiver;
 import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
-import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.UriPermission;
 import android.content.pm.PackageManager;
 import android.os.Build;
-import android.os.Bundle;
 import android.os.Process;
-import android.os.UserManager;
+import android.os.SystemClock;
+import android.provider.Settings;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -559,7 +557,10 @@ public class Main implements IXposedHookZygoteInit, IXposedHookLoadPackage
 
     /**
      * Report successful injection into system_server after its other services start.
-     * The separate provider accepts reports only from system UID and requires DUMP permission.
+     *
+     * Write directly to Settings.Global from system_server. The previous ContentProvider
+     * bridge forced ActivityManager to cold-start the ReMinMinGuard app process during
+     * boot; on some Android 17 builds that start timed out before the provider could run.
      */
     private static void hookFrameworkStatus(final LoadPackageParam lpparam)
     {
@@ -570,7 +571,7 @@ public class Main implements IXposedHookZygoteInit, IXposedHookLoadPackage
                     lpparam.classLoader
             );
 
-            Set<XC_MethodHook.Unhook> hooks = XposedBridge.hookAllMethods(
+            XposedBridge.hookAllMethods(
                     systemServerClass,
                     "startOtherServices",
                     new XC_MethodHook()
@@ -586,108 +587,21 @@ public class Main implements IXposedHookZygoteInit, IXposedHookLoadPackage
                                 );
                                 if (systemContext == null)
                                 {
-                                    XposedBridge.log("ReMinMinGuard: startOtherServices ran, but mSystemContext is null");
                                     return;
                                 }
 
-                                reportFrameworkStatusWhenUserUnlocked(systemContext);
+                                reportFrameworkStatus(systemContext);
                             }
-                            catch (Throwable e)
+                            catch (Throwable ignored)
                             {
-                                XposedBridge.log("ReMinMinGuard: error after startOtherServices: " + e);
                             }
                         }
                     }
             );
 
-            if (hooks == null || hooks.isEmpty())
-            {
-                XposedBridge.log("ReMinMinGuard: ERROR - no startOtherServices methods were hooked");
-            }
         }
-        catch (Throwable e)
+        catch (Throwable ignored)
         {
-            XposedBridge.log("ReMinMinGuard: unable to install SystemServer status hook: " + e);
-        }
-    }
-
-    /**
-     * A normal app ContentProvider is not available during Direct Boot unless it is
-     * explicitly marked directBootAware. We deliberately keep this provider non-direct-boot-aware
-     * because the app's Application class reads credential-protected preferences. Instead,
-     * wait for ACTION_USER_UNLOCKED and then ask system_server to report the successful hook.
-     */
-    private static void reportFrameworkStatusWhenUserUnlocked(final Context systemContext)
-    {
-        try
-        {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N)
-            {
-                reportFrameworkStatus(systemContext);
-                return;
-            }
-
-            final UserManager userManager = (UserManager) systemContext.getSystemService(Context.USER_SERVICE);
-            if (userManager == null)
-            {
-                XposedBridge.log("ReMinMinGuard: UserManager unavailable; cannot defer framework report");
-                return;
-            }
-
-            if (userManager.isUserUnlocked())
-            {
-                reportFrameworkStatus(systemContext);
-                return;
-            }
-
-            final java.util.concurrent.atomic.AtomicBoolean reportStarted =
-                    new java.util.concurrent.atomic.AtomicBoolean(false);
-            final BroadcastReceiver unlockReceiver = new BroadcastReceiver()
-            {
-                @Override
-                public void onReceive(Context context, Intent intent)
-                {
-                    if (reportStarted.compareAndSet(false, true))
-                    {
-                        try
-                        {
-                            context.unregisterReceiver(this);
-                        }
-                        catch (Throwable ignored)
-                        {
-                        }
-                        reportFrameworkStatus(systemContext);
-                    }
-                }
-            };
-
-            IntentFilter filter = new IntentFilter(Intent.ACTION_USER_UNLOCKED);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
-            {
-                systemContext.registerReceiver(unlockReceiver, filter, Context.RECEIVER_EXPORTED);
-            }
-            else
-            {
-                systemContext.registerReceiver(unlockReceiver, filter);
-            }
-
-
-            // Close the small race where the user unlocks between the first check and registration.
-            if (userManager.isUserUnlocked() && reportStarted.compareAndSet(false, true))
-            {
-                try
-                {
-                    systemContext.unregisterReceiver(unlockReceiver);
-                }
-                catch (Throwable ignored)
-                {
-                }
-                reportFrameworkStatus(systemContext);
-            }
-        }
-        catch (Throwable e)
-        {
-            XposedBridge.log("ReMinMinGuard: unable to wait for user unlock: " + e);
         }
     }
 
@@ -697,20 +611,25 @@ public class Main implements IXposedHookZygoteInit, IXposedHookLoadPackage
         {
             try
             {
-                Bundle result = systemContext.getContentResolver().call(
-                        Uri.parse("content://tw.fatminmin.xposed.minminguard.next.frameworkstatus"),
-                        FrameworkStatusProvider.METHOD_REPORT_ACTIVE,
-                        null,
-                        null
+                ContentResolver resolver = systemContext.getContentResolver();
+                int bootCount = Settings.Global.getInt(
+                        resolver,
+                        Settings.Global.BOOT_COUNT,
+                        -1
                 );
-                if (result == null || !result.getBoolean("saved", false))
-                {
-                    XposedBridge.log("ReMinMinGuard: framework status provider did not confirm marker persistence");
-                }
+
+                String marker = bootCount
+                        + "|" + SystemClock.elapsedRealtime()
+                        + "|" + System.currentTimeMillis();
+
+                Settings.Global.putString(
+                        resolver,
+                        FrameworkInfo.FRAMEWORK_STATUS_KEY,
+                        marker
+                );
             }
-            catch (Throwable e)
+            catch (Throwable ignored)
             {
-                XposedBridge.log("ReMinMinGuard: framework status provider call failed: " + e);
             }
         }, "ReMinMinGuard-FrameworkStatus");
         reporter.setDaemon(true);

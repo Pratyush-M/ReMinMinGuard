@@ -77,6 +77,9 @@
     <string name="setting_sort_name">App name</string>
     <string name="setting_sort_package">Package name</string>
     <string name="setting_sort_blocked">Ads blocked</string>
+    <string name="setting_force_stop_method">Force-stop method</string>
+    <string name="setting_force_stop_manual">Manual (recommended)</string>
+    <string name="setting_force_stop_root">Automatic (Root)</string>
     <string name="setting_export_config">Export configuration</string>
     <string name="setting_import_config">Import configuration</string>
     <string name="setting_user_prefixes">Custom ad class prefixes</string>
@@ -113,6 +116,22 @@
     <string name="runtime_root_failed">check failed</string>
     <string name="root_check_access">Check root access</string>
     <string name="root_check_again">Check again</string>
+
+
+    <!-- Automatic rooted force-stop workflow -->
+    <string name="root_force_stop_overview_title">Automatic force-stop</string>
+    <string name="root_force_stop_overview_message">The proposed configuration changes the active blocking state of %1$d installed apps. ReMinMinGuard will request root access and force-stop each affected app automatically. Apps may close immediately and unsaved work may be lost. No settings will be saved until every required force-stop succeeds.</string>
+    <string name="root_force_stop_requesting_root">Requesting root access&#8230;</string>
+    <string name="root_force_stop_progress">Force-stopping app %1$d of %2$d: %3$s</string>
+    <string name="root_force_stop_failed_title">Automatic force-stop could not continue</string>
+    <string name="root_force_stop_auto_enabled">Root access is available. Automatic (Root) force-stop is now enabled.</string>
+
+    <string name="setting_force_stop_method_selected">Force-stop method: %1$s</string>
+    <string name="root_force_stop_continue">Continue</string>
+    <string name="root_force_stop_cancel_apply">Cancel apply</string>
+    <string name="root_force_stop_retry">Retry</string>
+    <string name="root_force_stop_use_manual">Use manual method</string>
+    <string name="root_force_stop_failed_message">ReMinMinGuard could not automatically force-stop %1$s. No settings have been saved.\n\nDetails: %2$s</string>
 
     <string name="msg_xposed_not_enabled">ReMinMinGuard has not reported a successful System Framework hook this boot. Check LSPosed scope and reboot.</string>
 </resources>

@@ -35,8 +35,8 @@ android {
         applicationId "tw.fatminmin.xposed.minminguard.next"
         minSdk 21
         targetSdk 36
-        versionCode 73
-        versionName "3.0.1"
+        versionCode 74
+        versionName "3.0.2"
     }
 
     buildTypes {

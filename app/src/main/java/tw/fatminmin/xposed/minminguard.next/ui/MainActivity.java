@@ -50,6 +50,7 @@ import java.util.Set;
 
 import tw.fatminmin.xposed.minminguard.next.Common;
 import tw.fatminmin.xposed.minminguard.next.PrefFileManager;
+import tw.fatminmin.xposed.minminguard.next.RootForceStopper;
 import tw.fatminmin.xposed.minminguard.next.R;
 import tw.fatminmin.xposed.minminguard.next.ui.adapter.ModeFragmentAdapter;
 import tw.fatminmin.xposed.minminguard.next.ui.dialog.SettingsDialogFragment;
@@ -101,6 +102,7 @@ public class MainActivity extends AppCompatActivity
     };
     private ActionBarDrawerToggle mToggle;
     private ProgressDialog progressDialog;
+    private ProgressDialog rootForceStopProgress;
     private SwipeRefreshLayout swipeRefreshLayout;
     private PrefFileManager prefFileManager;
 
@@ -586,7 +588,138 @@ public class MainActivity extends AppCompatActivity
         }
         else
         {
-            showForceStopOverview();
+            String forceStopMethod = uiPref.getString(
+                    Common.KEY_FORCE_STOP_METHOD,
+                    Common.VALUE_FORCE_STOP_MANUAL
+            );
+            if (Common.VALUE_FORCE_STOP_ROOT.equals(forceStopMethod))
+            {
+                showRootForceStopOverview();
+            }
+            else
+            {
+                showForceStopOverview();
+            }
+        }
+    }
+
+    private void showRootForceStopOverview()
+    {
+        if (applyingMode == null)
+        {
+            return;
+        }
+
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.root_force_stop_overview_title)
+                .setMessage(getString(
+                        R.string.root_force_stop_overview_message,
+                        packagesAwaitingForceStop.size()
+                ))
+                .setPositiveButton(R.string.root_force_stop_continue,
+                        (dialog, which) -> forceStopNextPackageWithRoot())
+                .setNegativeButton(R.string.root_force_stop_cancel_apply,
+                        (dialog, which) -> cancelApplyWorkflow())
+                .setOnCancelListener(dialog -> cancelApplyWorkflow())
+                .show();
+    }
+
+    private void forceStopNextPackageWithRoot()
+    {
+        if (applyingMode == null)
+        {
+            dismissRootForceStopProgress();
+            return;
+        }
+
+        if (forceStopPackageIndex >= packagesAwaitingForceStop.size())
+        {
+            dismissRootForceStopProgress();
+            commitPendingSettings();
+            return;
+        }
+
+        final String packageName = packagesAwaitingForceStop.get(forceStopPackageIndex);
+        final int step = forceStopPackageIndex + 1;
+        final int total = packagesAwaitingForceStop.size();
+
+        if (rootForceStopProgress == null)
+        {
+            rootForceStopProgress = new ProgressDialog(this);
+            rootForceStopProgress.setProgressStyle(ProgressDialog.STYLE_SPINNER);
+            rootForceStopProgress.setTitle(R.string.root_force_stop_overview_title);
+            rootForceStopProgress.setCancelable(false);
+            rootForceStopProgress.setCanceledOnTouchOutside(false);
+        }
+
+        rootForceStopProgress.setMessage(getString(
+                R.string.root_force_stop_progress,
+                step,
+                total,
+                getDisplayName(packageName)
+        ));
+        if (!rootForceStopProgress.isShowing())
+        {
+            rootForceStopProgress.show();
+        }
+
+        RootForceStopper.forceStop(packageName, result ->
+        {
+            dismissRootForceStopProgress();
+
+            if (applyingMode == null)
+            {
+                return;
+            }
+
+            if (result.success)
+            {
+                forceStopPackageIndex++;
+                forceStopNextPackageWithRoot();
+            }
+            else
+            {
+                showRootForceStopFailure(packageName, result);
+            }
+        });
+    }
+
+    private void showRootForceStopFailure(
+            String packageName,
+            RootForceStopper.Result result)
+    {
+        String details = result.error;
+        if (details == null || details.trim().isEmpty())
+        {
+            details = "Exit code: " + result.exitCode;
+            if (result.output != null && !result.output.trim().isEmpty())
+            {
+                details += "\\n" + result.output.trim();
+            }
+        }
+
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.root_force_stop_failed_title)
+                .setMessage(getString(
+                        R.string.root_force_stop_failed_message,
+                        getDisplayName(packageName),
+                        details
+                ))
+                .setPositiveButton(R.string.root_force_stop_retry,
+                        (dialog, which) -> forceStopNextPackageWithRoot())
+                .setNeutralButton(R.string.root_force_stop_use_manual,
+                        (dialog, which) -> showForceStopStep())
+                .setNegativeButton(R.string.root_force_stop_cancel_apply,
+                        (dialog, which) -> cancelApplyWorkflow())
+                .setOnCancelListener(dialog -> cancelApplyWorkflow())
+                .show();
+    }
+
+    private void dismissRootForceStopProgress()
+    {
+        if (rootForceStopProgress != null && rootForceStopProgress.isShowing())
+        {
+            rootForceStopProgress.dismiss();
         }
     }
 
@@ -694,6 +827,7 @@ public class MainActivity extends AppCompatActivity
 
     private void cancelApplyWorkflow()
     {
+        dismissRootForceStopProgress();
         applyingMode = null;
         packagesAwaitingForceStop.clear();
         forceStopPackageIndex = 0;
@@ -702,6 +836,7 @@ public class MainActivity extends AppCompatActivity
 
     private void commitPendingSettings()
     {
+        dismissRootForceStopProgress();
         if (applyingMode == null || modPref == null)
         {
             return;

@@ -60,6 +60,13 @@
                 android:text="@string/setting_sort"/>
 
         <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_force_stop_method"
+                style="?attr/materialButtonOutlinedStyle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/setting_force_stop_method"/>
+
+        <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_user_prefixes"
                 style="?attr/materialButtonOutlinedStyle"
                 android:layout_width="match_parent"

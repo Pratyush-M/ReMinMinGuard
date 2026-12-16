@@ -81,18 +81,25 @@ The framework scope and the in-app mode work together: the framework determines 
 
 ## Applying app-selection changes
 
-App-selection changes are staged until you tap **Apply**. In v3.0.1, when a change affects an application, ReMinMinGuard opens that application's Android App Info page so you can tap **Force stop**. Return to ReMinMinGuard and complete the confirmation flow for the affected app(s).
+App-selection changes are staged until you tap **Apply**. ReMinMinGuard identifies the applications whose active blocking state will change and asks you to stop those apps before saving the new settings.
 
-The new settings are committed only after the confirmation flow completes. Cancelling the flow leaves the previously saved configuration unchanged. Android may show the Force stop action as unavailable for an app that is not currently running.
+Choose the force-stop method in **Settings**:
+
+- **Manual (recommended):** ReMinMinGuard opens each affected application's Android App Info page. Tap **Force stop**, return to ReMinMinGuard, and continue through the flow.
+- **Automatic (Root):** ReMinMinGuard requests root access and force-stops each affected app for you. A successful **Check root access** test automatically selects this method. You can switch back to Manual at any time.
+
+The new settings are committed only after every required force-stop succeeds or the manual confirmation flow completes. If an automatic force-stop fails, you can retry, switch to the manual method, or cancel Apply. Cancelling leaves the previously saved configuration unchanged.
+
+**Warning:** force-stopping an application closes it immediately. Unsaved work in that application may be lost. Android may show the Force stop action as unavailable for an app that is not currently running.
 
 ## Framework and root status
 
 The status bar reports two independent checks:
 
 - **Framework:** ReMinMinGuard reports **active** after its System Framework hook has initialized and its status report has been saved for the current boot. If it remains inactive, check that the module is enabled, System Framework is in scope, and the device has been rebooted after changing the scope.
-- **Root:** the status starts as **not checked**. Tap **Check root access** to run an explicit `su -c id` test. The result can be available, permission denied, unavailable, or check failed. Approve the request in your root manager if it asks.
+- **Root:** the status starts as **not checked**. Tap **Check root access** to run an explicit `su -c id` test. The result can be available, permission denied, unavailable, or check failed. Approve the request in your root manager if it asks. When root access is available, ReMinMinGuard automatically enables **Automatic (Root)** force-stop. Change the method in Settings whenever needed.
 
-The root check is separate from framework detection. In v3.0.1, root access is **not** used to automate the Force stop step; the manual App Info workflow remains the supported Apply flow. The check only tests whether a privileged command can run.
+Root access is optional. The Manual method remains available and is the recommended choice if you do not want ReMinMinGuard to close affected applications automatically.
 
 ## Troubleshooting
 
@@ -106,7 +113,7 @@ The root check is separate from framework detection. In v3.0.1, root access is *
 
 ### Root shows “not checked” or unavailable
 
-Tap **Check root access** to perform the test. If your root manager displays a permission prompt, grant or deny it as intended. A root result does not determine whether the Xposed framework is active.
+Tap **Check root access** to perform the test. If your root manager displays a permission prompt, grant or deny it as intended. When root is unavailable, use **Manual (recommended)** in Settings. A root result does not determine whether the Xposed framework is active.
 
 ### Ads are still visible in an application
 
