@@ -29,14 +29,27 @@ android {
         }
     }
 
+    ndkVersion "30.0.16248370"
+
     compileSdk 37
 
     defaultConfig {
         applicationId "tw.fatminmin.xposed.minminguard.next"
-        minSdk 21
+        minSdk 26
         targetSdk 36
-        versionCode 74
-        versionName "3.0.2"
+        versionCode 400006
+        versionName "4.0.0-dev.6"
+
+        ndk {
+            abiFilters 'arm64-v8a', 'armeabi-v7a'
+        }
+
+        externalNativeBuild {
+            cmake {
+                cppFlags '-std=c++23'
+                arguments '-DANDROID_STL=c++_static'
+            }
+        }
     }
 
     buildTypes {
@@ -55,8 +68,23 @@ android {
         }
     }
 
+    externalNativeBuild {
+        cmake {
+            path file('src/main/cpp/CMakeLists.txt')
+            version '4.1.2'
+        }
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging true
+        }
+    }
+
     buildFeatures {
         buildConfig true
+        // Required for LSPlant and Dobby's Prefab CMake packages.
+        prefab true
     }
 
     compileOptions {
@@ -71,11 +99,20 @@ android {
 }
 
 dependencies {
-    // Xposed API (API level 93 / LSPosed-compatible). Vendored as a jar because the
-    // api.lsposed.org maven is unreliable; the real implementation is provided by
-    // LSPosed / Vector / Xposed at runtime. compileOnly only - the API classes must
-    // NEVER be bundled into the module APK or they would shadow the framework's own.
-    compileOnly files('libs/api-93.jar')
+    // Native dependencies used by the LSPlant runtime in Debug and Release builds.
+    // Keep libc++ as compileOnly, matching LSPlant's upstream Android configuration.
+    debugCompileOnly 'org.lsposed.libcxx:libcxx-full:30.0.16248370'
+    releaseCompileOnly 'org.lsposed.libcxx:libcxx-full:30.0.16248370'
+    implementation 'io.github.vvb2060.ndk:dobby:1.2'
+
+    // Modern libxposed API 102 entry point. The framework supplies these API classes
+    // at runtime, so the API artifact must remain compileOnly.
+    compileOnly 'io.github.libxposed:api:102.0.0'
+
+    // App-side endpoint for writing the module's settings into framework Remote Preferences.
+    // This library must be packaged; it provides XposedProvider and XposedServiceHelper.
+    implementation 'io.github.libxposed:service:102.0.0'
+
     implementation 'androidx.appcompat:appcompat:1.7.0'
     implementation 'androidx.legacy:legacy-support-v4:1.0.0'
     implementation 'androidx.cardview:cardview:1.0.0'

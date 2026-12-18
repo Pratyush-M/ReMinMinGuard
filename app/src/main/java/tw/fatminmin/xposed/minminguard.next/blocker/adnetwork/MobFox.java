@@ -1,6 +1,7 @@
 package tw.fatminmin.xposed.minminguard.next.blocker.adnetwork;
 
-import de.robv.android.xposed.callbacks.XC_LoadPackage;
+import tw.fatminmin.xposed.minminguard.next.blocker.RuntimeLoadPackageParam;
+
 import tw.fatminmin.xposed.minminguard.next.blocker.ApiBlocking;
 import tw.fatminmin.xposed.minminguard.next.blocker.Blocker;
 
@@ -15,7 +16,7 @@ public class MobFox extends Blocker
 
     @Override
     //TODO Check if this needs to use removeBanner
-    public boolean handleLoadPackage(final String packageName, final XC_LoadPackage.LoadPackageParam lpparam)
+    public boolean handleLoadPackage(final String packageName, final RuntimeLoadPackageParam lpparam)
     {
         return ApiBlocking.removeBanner(packageName, BANNER, "loadAd", lpparam);
     }

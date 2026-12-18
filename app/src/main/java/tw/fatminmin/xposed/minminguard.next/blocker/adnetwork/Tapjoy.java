@@ -1,8 +1,9 @@
 package tw.fatminmin.xposed.minminguard.next.blocker.adnetwork;
 
+import tw.fatminmin.xposed.minminguard.next.blocker.RuntimeLoadPackageParam;
+
 import tw.fatminmin.xposed.minminguard.next.blocker.Blocker;
 
-import de.robv.android.xposed.callbacks.XC_LoadPackage;
 
 /**
  * Tapjoy (com.tapjoy).
@@ -28,7 +29,7 @@ public class Tapjoy extends Blocker
     }
 
     @Override
-    public boolean handleLoadPackage(String packageName, XC_LoadPackage.LoadPackageParam lpparam)
+    public boolean handleLoadPackage(String packageName, RuntimeLoadPackageParam lpparam)
     {
         return false;
     }

@@ -73,6 +73,20 @@ public final class SettingsUriGrantManager
     }
 
     /**
+     * Run a full grant synchronization synchronously. Intended for a receiver
+     * that holds a PendingResult with goAsync() while the work is performed.
+     */
+    public static void syncNow(Context context, SharedPreferences prefs)
+    {
+        if (context == null || prefs == null)
+        {
+            return;
+        }
+
+        syncAll(context.getApplicationContext(), prefs);
+    }
+
+    /**
      * Synchronize provider access for every installed application.
      */
     private static void syncAll(Context context, SharedPreferences prefs)

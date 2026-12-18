@@ -37,7 +37,9 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 
+import tw.fatminmin.xposed.minminguard.next.BuildConfig;
 import tw.fatminmin.xposed.minminguard.next.Common;
+import tw.fatminmin.xposed.minminguard.next.ZygiskBackendInstaller;
 import tw.fatminmin.xposed.minminguard.next.R;
 import tw.fatminmin.xposed.minminguard.next.blocker.Util;
 import tw.fatminmin.xposed.minminguard.next.ui.LauncherAliasActivity;
@@ -107,6 +109,18 @@ public class SettingsDialogFragment extends DialogFragment
         updateForceStopMethodButton();
         mBtnForceStopMethod.setOnClickListener(view -> showForceStopMethodDialog());
         v.findViewById(R.id.btn_user_prefixes).setOnClickListener(view -> showUserPrefixesDialog());
+
+        Button btnInstallZygisk = v.findViewById(R.id.btn_install_zygisk_backend);
+        if (BuildConfig.DEBUG)
+        {
+            btnInstallZygisk.setVisibility(View.VISIBLE);
+            btnInstallZygisk.setOnClickListener(view -> confirmZygiskBackendInstall(btnInstallZygisk));
+        }
+        else
+        {
+            btnInstallZygisk.setVisibility(View.GONE);
+        }
+
         v.findViewById(R.id.btn_export).setOnClickListener(view ->
                 mExportLauncher.launch("MinMinGuardNext-config.json"));
         v.findViewById(R.id.btn_import).setOnClickListener(view ->
@@ -132,6 +146,48 @@ public class SettingsDialogFragment extends DialogFragment
         });
 
         return v;
+    }
+
+    private void confirmZygiskBackendInstall(Button button)
+    {
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.zygisk_backend_install_title)
+                .setMessage(R.string.zygisk_backend_install_message)
+                .setPositiveButton(R.string.root_force_stop_continue, (dialog, which) ->
+                {
+                    button.setEnabled(false);
+                    button.setText(R.string.zygisk_backend_install_progress);
+                    ZygiskBackendInstaller.install(requireContext(), result ->
+                    {
+                        if (!isAdded()) return;
+
+                        button.setEnabled(true);
+                        button.setText(R.string.setting_install_zygisk_backend);
+
+                        if (result.success)
+                        {
+                            new MaterialAlertDialogBuilder(requireContext())
+                                    .setTitle(R.string.setting_install_zygisk_backend)
+                                    .setMessage(R.string.zygisk_backend_install_success)
+                                    .setPositiveButton(R.string.btn_ok, null)
+                                    .show();
+                        }
+                        else
+                        {
+                            String detail = result.error == null ? "Unknown error" : result.error;
+                            String output = result.output == null ? "" : result.output;
+                            if (output.length() > 1200) output = output.substring(0, 1200);
+                            new MaterialAlertDialogBuilder(requireContext())
+                                    .setTitle(R.string.zygisk_backend_install_title)
+                                    .setMessage(getString(R.string.zygisk_backend_install_failed,
+                                            detail, output))
+                                    .setPositiveButton(R.string.btn_ok, null)
+                                    .show();
+                        }
+                    });
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
     }
 
     private void setLauncherIconEnabled(boolean enabled)

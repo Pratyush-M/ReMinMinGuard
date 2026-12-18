@@ -1,6 +1,6 @@
 package tw.fatminmin.xposed.minminguard.next.blocker.adnetwork;
 
-import de.robv.android.xposed.callbacks.XC_LoadPackage.LoadPackageParam;
+import tw.fatminmin.xposed.minminguard.next.blocker.RuntimeLoadPackageParam;
 import tw.fatminmin.xposed.minminguard.next.blocker.ApiBlocking;
 import tw.fatminmin.xposed.minminguard.next.blocker.Blocker;
 
@@ -10,7 +10,7 @@ public class MasAd extends Blocker
     private static final String BANNER = "mediba.ad.sdk.android.openx.MasAdView";
     private static final String BANNER_PREFIX = "mediba.ad.sdk.android.openx";
 
-    public boolean handleLoadPackage(final String packageName, LoadPackageParam lpparam)
+    public boolean handleLoadPackage(final String packageName, RuntimeLoadPackageParam lpparam)
     {
         boolean result = false;
 

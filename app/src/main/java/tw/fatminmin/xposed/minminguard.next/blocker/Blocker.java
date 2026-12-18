@@ -1,6 +1,5 @@
 package tw.fatminmin.xposed.minminguard.next.blocker;
 
-import de.robv.android.xposed.callbacks.XC_LoadPackage;
 
 /**
  * Created by fatminmin on 2015/10/27.
@@ -12,7 +11,7 @@ public abstract class Blocker
      * @param lpparam
      * @return True if currrent handling app using this adnetwork. False otherwise.
      */
-    abstract public boolean handleLoadPackage(final String packageName, XC_LoadPackage.LoadPackageParam lpparam);
+    abstract public boolean handleLoadPackage(final String packageName, RuntimeLoadPackageParam lpparam);
 
     abstract public String getBanner();
 

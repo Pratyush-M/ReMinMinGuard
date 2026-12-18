@@ -1,6 +1,7 @@
 package tw.fatminmin.xposed.minminguard.next.blocker.adnetwork;
 
-import de.robv.android.xposed.callbacks.XC_LoadPackage;
+import tw.fatminmin.xposed.minminguard.next.blocker.RuntimeLoadPackageParam;
+
 import tw.fatminmin.xposed.minminguard.next.blocker.ApiBlocking;
 import tw.fatminmin.xposed.minminguard.next.blocker.Blocker;
 
@@ -11,7 +12,7 @@ public class Ad2iction extends Blocker
 
     private static final String INTER_ADS = "com.ad2iction.mobileads.Ad2ictionInterstitial";
 
-    public boolean handleLoadPackage(final String packageName, XC_LoadPackage.LoadPackageParam lpparam)
+    public boolean handleLoadPackage(final String packageName, RuntimeLoadPackageParam lpparam)
     {
         boolean result = false;
 

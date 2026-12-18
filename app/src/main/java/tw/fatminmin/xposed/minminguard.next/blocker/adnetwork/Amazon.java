@@ -1,6 +1,6 @@
 package tw.fatminmin.xposed.minminguard.next.blocker.adnetwork;
 
-import de.robv.android.xposed.callbacks.XC_LoadPackage.LoadPackageParam;
+import tw.fatminmin.xposed.minminguard.next.blocker.RuntimeLoadPackageParam;
 import tw.fatminmin.xposed.minminguard.next.blocker.ApiBlocking;
 import tw.fatminmin.xposed.minminguard.next.blocker.Blocker;
 
@@ -12,7 +12,7 @@ public class Amazon extends Blocker
 
     private static final String AD_REQUEST = "com.amazon.device.ads.DTBAdRequest";
 
-    public boolean handleLoadPackage(final String packageName, LoadPackageParam lpparam)
+    public boolean handleLoadPackage(final String packageName, RuntimeLoadPackageParam lpparam)
     {
         boolean result = false;
 

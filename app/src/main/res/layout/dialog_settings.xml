@@ -73,6 +73,14 @@
                 android:layout_height="wrap_content"
                 android:text="@string/setting_user_prefixes"/>
 
+        <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_install_zygisk_backend"
+                style="?attr/materialButtonOutlinedStyle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:visibility="gone"
+                android:text="@string/setting_install_zygisk_backend"/>
+
         <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

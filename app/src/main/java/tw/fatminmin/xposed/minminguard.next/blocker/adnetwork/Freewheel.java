@@ -1,6 +1,7 @@
 package tw.fatminmin.xposed.minminguard.next.blocker.adnetwork;
 
-import de.robv.android.xposed.callbacks.XC_LoadPackage;
+import tw.fatminmin.xposed.minminguard.next.blocker.RuntimeLoadPackageParam;
+
 import tw.fatminmin.xposed.minminguard.next.blocker.ApiBlocking;
 import tw.fatminmin.xposed.minminguard.next.blocker.Blocker;
 
@@ -13,7 +14,7 @@ public class Freewheel extends Blocker
     public static final String Slot = "tv.freewheel.ad.slot.Slot";
 
     @Override
-    public boolean handleLoadPackage(String packageName, XC_LoadPackage.LoadPackageParam lpparam)
+    public boolean handleLoadPackage(String packageName, RuntimeLoadPackageParam lpparam)
     {
         boolean result = false;
 

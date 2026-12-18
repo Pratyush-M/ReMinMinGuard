@@ -84,6 +84,16 @@
     <string name="setting_import_config">Import configuration</string>
     <string name="setting_user_prefixes">Custom ad class prefixes</string>
     <string name="setting_user_prefixes_hint">One class name prefix per line, e.g.\ncom.example.adnetwork\nViews from matching classes are treated as ads.</string>
+    <string name="setting_install_zygisk_backend">Install / Update v4 Zygisk backend (Debug)</string>
+    <string name="zygisk_backend_install_title">Install the ReMinMinGuard v4 backend?</string>
+    <string name="zygisk_backend_install_message">This debug build will ask KernelSU for root access and install the native Zygisk companion embedded in this APK. A reboot is required. This bootstrap only verifies injection into app processes; ad-blocking hooks are not connected yet.</string>
+    <string name="zygisk_backend_install_progress">Installing Zygisk backend&#8230;</string>
+    <string name="zygisk_backend_install_success">The Zygisk backend was installed. Reboot to activate it. This test build only logs app-process injection events.</string>
+    <string name="zygisk_backend_install_failed">Backend installation failed.
+
+%1$s
+
+%2$s</string>
     <string name="msg_config_exported">Configuration exported</string>
     <string name="msg_config_imported">Configuration imported</string>
     <string name="msg_config_import_failed">Import failed: invalid file</string>
