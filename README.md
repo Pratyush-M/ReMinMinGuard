@@ -58,15 +58,15 @@ The root check runs an explicit `su -c id` command. On recent KernelSU and Magis
 
 ### Moving from the original v4.0.0 package
 
-The GitHub-catalog build uses the new Android application ID `io.github.reminminguard.app`. It is a separate Android app identity from the original v4.0.0 package, so Android cannot install it as an in-place update.
+The GitHub-catalog build uses the new Android application ID `io.github.reminminguard.app`. It is a separate Android app identity from the original v4.0.0 package, so Android cannot install it as an in-place update. Both app packages can temporarily remain installed during migration.
 
-Before removing the original app:
-
-1. Open the original ReMinMinGuard installation and use **Settings → Export configuration**.
-2. Save the exported configuration file somewhere outside the app's private storage.
-3. Uninstall the original ReMinMinGuard app.
-4. Install this build and complete the first-run root, Zygisk provider, companion installation, reboot, and verification steps.
-5. Use **Settings → Import configuration** to restore the exported configuration.
+1. In the original v4.0.0 app, use **Settings → Export configuration** and save the exported file somewhere outside the app's private storage.
+2. Install this build alongside the original app. Do not uninstall the original yet.
+3. In LSPosed, disable the old ReMinMinGuard module entry and enable the new entry whose package ID is `io.github.reminminguard.app`. Configure the new entry with **System Framework only** as its scope.
+4. Open the new app, grant root access to the new package in your root manager, confirm one compatible Zygisk provider is enabled, and complete the companion installation, reboot, and verification steps.
+5. In the new app, use **Settings → Import configuration** to restore the file exported in step 1.
+6. Verify that the framework is active and test ad blocking in your selected applications.
+7. Once the new installation is working correctly, uninstall the old v4.0.0 app. Remove its old LSPosed entry if it remains visible.
 
 The Zygisk companion retains its module ID and is updated in place by the new app during setup. Root permission must be granted again for the new application ID. App-local data that is not part of the exported configuration, including the old installation's statistics, is not migrated automatically.
 
