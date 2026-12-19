@@ -13,9 +13,9 @@ This release introduces the GitHub-based Android application ID required for the
 
 This package ID differs from the original v4.0.0 application ID. Android treats it as a separate app, so this release cannot update the old package in place.
 
-Before installing v4.0.1, export your configuration from the original app using **Settings → Export configuration**, uninstall the original app, install this APK, complete the mandatory root/Zygisk setup and reboot verification, then restore the configuration using **Settings → Import configuration**. Root permission must be granted again to the new application ID. App-local statistics and other private app data are not migrated automatically.
+Before installing v4.0.1, export your configuration from the original app using **Settings → Export configuration** and keep the file outside the app's private storage. Install this APK alongside the original app, disable the old ReMinMinGuard entry in LSPosed, and enable the new module with **System Framework only** selected. Open the new app, grant root access to the new application ID, complete the mandatory Zygisk companion setup and reboot verification, then restore your configuration using **Settings → Import configuration**. Test ad blocking before uninstalling the original v4.0.0 app. App-local statistics and other private app data are not migrated automatically.
 
-The embedded Zygisk companion keeps the same root-manager module ID and is updated by the new app during its guided setup.
+The embedded Zygisk companion keeps the same root-manager module ID and is updated in place by the new app during its guided setup.
 
 ## Runtime and functionality
 
