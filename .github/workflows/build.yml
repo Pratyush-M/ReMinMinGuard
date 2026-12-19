@@ -11,7 +11,16 @@ on:
         description: 'Build and validate a signed APK without publishing a GitHub Release'
         required: true
         type: boolean
+        default: false      sync_existing_catalog_release:
+        description: 'Re-sync an already-published source release to the LSPosed catalog (manual recovery/test)'
+        required: false
+        type: boolean
         default: false
+      source_release_tag:
+        description: 'Existing source release tag to sync when manual catalog sync is enabled'
+        required: false
+        type: string
+        default: 'v4.0.1'
 
 jobs:
   build:
@@ -55,7 +64,7 @@ jobs:
         run: bash -n .github/scripts/publish-lsposed.sh
 
       - name: Build debug APK
-        if: ${{ !startsWith(github.ref, 'refs/tags/') && !(github.event_name == 'workflow_dispatch' && inputs.validate_release_signing) }}
+        if: ${{ !startsWith(github.ref, 'refs/tags/') && !(github.event_name == 'workflow_dispatch' && (inputs.validate_release_signing || inputs.sync_existing_catalog_release)) }}
         run: ./gradlew assembleDebug
 
       - name: Upload debug APK
@@ -127,8 +136,29 @@ jobs:
           body_path: RELEASE-NOTES-${{ github.ref_name }}.md
           fail_on_unmatched_files: true
 
+      - name: Download canonical release assets for manual LSPosed sync
+        if: github.event_name == 'workflow_dispatch' && inputs.sync_existing_catalog_release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RELEASE_TAG: ${{ inputs.source_release_tag }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${SOURCE_RELEASE_TAG:-}" ]]; then
+            echo "::error::Set source_release_tag to an existing vX.Y.Z release."
+            exit 1
+          fi
+          mkdir -p dist
+          gh release download "$SOURCE_RELEASE_TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --dir dist \
+            --pattern "ReMinMinGuard-$SOURCE_RELEASE_TAG.apk" \
+            --pattern "SHA256SUMS.txt"
+          test -s "dist/ReMinMinGuard-$SOURCE_RELEASE_TAG.apk"
+          test -s dist/SHA256SUMS.txt
+
       - name: Publish and sync LSPosed catalog
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'workflow_dispatch' && inputs.sync_existing_catalog_release)
         env:
           GH_TOKEN: ${{ secrets.LSPOSED_REPO_TOKEN }}
+          SOURCE_RELEASE_TAG: ${{ inputs.source_release_tag }}
         run: bash .github/scripts/publish-lsposed.sh
