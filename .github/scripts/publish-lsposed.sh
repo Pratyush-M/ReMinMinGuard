@@ -6,7 +6,6 @@ set -euo pipefail
 : "${GH_TOKEN:?Missing LSPOSED_REPO_TOKEN. Add it as a repository Actions secret.}"
 : "${GITHUB_REF_NAME:?GITHUB_REF_NAME is required.}"
 
-SOURCE_REPO="Pratyush-M/ReMinMinGuard"
 CATALOG_REPO="Xposed-Modules-Repo/io.github.reminminguard.app"
 EXPECTED_APP_ID="io.github.reminminguard.app"
 
