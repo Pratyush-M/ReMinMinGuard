@@ -123,3 +123,9 @@ jobs:
           files: dist/*
           body_path: RELEASE-NOTES-${{ github.ref_name }}.md
           fail_on_unmatched_files: true
+
+      - name: Publish and sync LSPosed catalog
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.LSPOSED_REPO_TOKEN }}
+        run: bash .github/scripts/publish-lsposed.sh
