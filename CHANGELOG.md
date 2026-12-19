@@ -1,5 +1,12 @@
 # Changelog
 
+## v4.0.1 — GitHub namespace migration
+
+- Change the Android application ID to `io.github.reminminguard.app` for LSPosed repository namespace verification.
+- Update app provider authorities and native Zygisk identity/settings lookup to use the new application ID.
+- Keep Java/libxposed class names and LSPlant bridge class names stable.
+- Document the one-time package migration from the original v4.0.0 installation, including configuration export/import and root permission re-grant.
+
 ## v4.0.0 — Modern API 102 and selective Zygisk runtime
 
 - Migrate the System Framework integration to modern libxposed API 102.
