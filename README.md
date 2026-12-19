@@ -136,3 +136,8 @@ Production release builds are signed by the GitHub Actions release workflow. The
 ReMinMinGuard is based on the ad-blocking work of [MinMinGuard Next](https://github.com/rushiranpise/MinMinGuard-Next), which continues the original [MinMinGuard](https://forum.xda-developers.com/t/xposed-minminguard-v1-7-0-cancelled.2597332/) project by fatminmin. We are grateful to the original authors and contributors whose work made this fork possible.
 
 ReMinMinGuard is licensed under the [GNU General Public License v3.0](LICENSE). See the repository's `LICENSE` file for the full license text.
+
+
+## Maintainer release automation
+
+The main repository is the source of truth for releases and listing documentation. Publishing a tested `vX.Y.Z` tag builds the signed APK and synchronizes the README, summary, APK, checksum, and release notes to the LSPosed catalog. Maintainers should configure the one-time `LSPOSED_REPO_TOKEN` secret first. See [docs/RELEASING.md](docs/RELEASING.md) for setup and release instructions.
