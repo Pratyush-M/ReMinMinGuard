@@ -69,7 +69,7 @@ jobs:
         run: ./gradlew assembleDebug
 
       - name: Upload debug APK
-        if: ${{ !startsWith(github.ref, 'refs/tags/') && !(github.event_name == 'workflow_dispatch' && inputs.validate_release_signing) }}
+        if: ${{ !startsWith(github.ref, 'refs/tags/') && !(github.event_name == 'workflow_dispatch' && (inputs.validate_release_signing || inputs.sync_existing_catalog_release)) }}
         uses: actions/upload-artifact@v4
         with:
           name: ReMinMinGuard-debug-${{ github.sha }}
