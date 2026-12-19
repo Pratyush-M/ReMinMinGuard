@@ -5,6 +5,7 @@ set -euo pipefail
 
 : "${GH_TOKEN:?Missing LSPOSED_REPO_TOKEN. Add it as a repository Actions secret.}"
 : "${GITHUB_REF_NAME:?GITHUB_REF_NAME is required.}"
+SOURCE_TAG="${SOURCE_RELEASE_TAG:-$GITHUB_REF_NAME}"
 
 CATALOG_REPO="Xposed-Modules-Repo/io.github.reminminguard.app"
 EXPECTED_APP_ID="io.github.reminminguard.app"
@@ -35,16 +36,16 @@ if [[ "$APP_ID" != "$EXPECTED_APP_ID" ]]; then
   exit 1
 fi
 
-if [[ "$GITHUB_REF_NAME" != "v$VERSION_NAME" ]]; then
-  echo "::error::Pushed source tag '$GITHUB_REF_NAME' does not match Gradle versionName '$VERSION_NAME'. Expected v$VERSION_NAME."
+if [[ "$SOURCE_TAG" != "v$VERSION_NAME" ]]; then
+  echo "::error::Source release tag '$SOURCE_TAG' does not match Gradle versionName '$VERSION_NAME'. Expected v$VERSION_NAME."
   exit 1
 fi
 
 CATALOG_TAG="${VERSION_CODE}-${VERSION_NAME}"
-APK_NAME="ReMinMinGuard-${GITHUB_REF_NAME}.apk"
+APK_NAME="ReMinMinGuard-${SOURCE_TAG}.apk"
 APK_PATH="dist/${APK_NAME}"
 CHECKSUM_PATH="dist/SHA256SUMS.txt"
-NOTES_PATH="RELEASE-NOTES-${GITHUB_REF_NAME}.md"
+NOTES_PATH="RELEASE-NOTES-${SOURCE_TAG}.md"
 
 for file in "$APK_PATH" "$CHECKSUM_PATH" "$NOTES_PATH" "SUMMARY.md" "README.md"; do
   if [[ ! -s "$file" ]]; then
@@ -58,7 +59,7 @@ done
   sha256sum --check SHA256SUMS.txt
 )
 
-echo "Publishing $APK_NAME as $CATALOG_TAG to $CATALOG_REPO"
+echo "Publishing source release $SOURCE_TAG ($APK_NAME) as $CATALOG_TAG to $CATALOG_REPO"
 
 # Keep the catalog README and SUMMARY in sync with the source repository.
 # Rewrite local image/license links because the catalog repository contains docs only,
