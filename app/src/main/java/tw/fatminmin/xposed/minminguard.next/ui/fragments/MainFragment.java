@@ -1,7 +1,6 @@
 package tw.fatminmin.xposed.minminguard.next.ui.fragments;
 
 import android.os.Bundle;
-import android.content.SharedPreferences;
 import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
@@ -86,6 +85,7 @@ public class MainFragment extends Fragment
         mTxtXposedEnabled = view.findViewById(R.id.txt_xposed_enable);
         mTxtRuntime = view.findViewById(R.id.txt_runtime);
         mBtnCheckRoot = view.findViewById(R.id.btn_check_root);
+        rootStatus = mainActivity.getRootAccessStatus();
         TextView mTxtModeInfo = view.findViewById(R.id.txt_mode_info);
         mBtnMode = view.findViewById(R.id.btn_mode);
 
@@ -106,8 +106,9 @@ public class MainFragment extends Fragment
         mTxtModeInfo.setText(modeInfoRes);
 
         refreshFrameworkStatus();
+        updateRootAccessButton();
 
-        mBtnCheckRoot.setOnClickListener(v -> checkRootAccess());
+        mBtnCheckRoot.setOnClickListener(v -> mainActivity.checkRootAccess());
         mBtnMode.setOnClickListener(btnModeClick);
 
         RecyclerView mRecyclerView = view.findViewById(R.id.recycler_view);
@@ -146,6 +147,26 @@ public class MainFragment extends Fragment
         return view;
     }
 
+    public void setRootAccessStatus(RootAccessChecker.Status status)
+    {
+        rootStatus = status == null ? RootAccessChecker.Status.FAILED : status;
+        updateRootAccessButton();
+    }
+
+    private void updateRootAccessButton()
+    {
+        if (mBtnCheckRoot != null)
+        {
+            boolean showButton = rootStatus != RootAccessChecker.Status.AVAILABLE
+                    && rootStatus != RootAccessChecker.Status.CHECKING
+                    && rootStatus != RootAccessChecker.Status.NOT_CHECKED;
+            mBtnCheckRoot.setVisibility(showButton ? View.VISIBLE : View.GONE);
+            mBtnCheckRoot.setEnabled(showButton);
+            mBtnCheckRoot.setText(R.string.root_check_access);
+        }
+        updateRuntimeStatus();
+    }
+
     private void updateRuntimeStatus()
     {
         if (mTxtRuntime != null && getContext() != null)
@@ -174,53 +195,6 @@ public class MainFragment extends Fragment
     {
         super.onResume();
         refreshFrameworkStatus();
-    }
-
-    private void checkRootAccess()
-    {
-        if (mBtnCheckRoot == null)
-        {
-            return;
-        }
-
-        rootStatus = RootAccessChecker.Status.CHECKING;
-        mBtnCheckRoot.setEnabled(false);
-        mBtnCheckRoot.setText(R.string.runtime_root_checking);
-        updateRuntimeStatus();
-
-        RootAccessChecker.check(result ->
-        {
-            if (!isAdded() || mBtnCheckRoot == null)
-            {
-                return;
-            }
-
-            rootStatus = result;
-            mBtnCheckRoot.setEnabled(true);
-            mBtnCheckRoot.setText(R.string.root_check_again);
-
-            if (result == RootAccessChecker.Status.AVAILABLE)
-            {
-                SharedPreferences preferences = requireContext().getSharedPreferences(
-                        Common.UI_PREFS,
-                        Common.getPrefMode()
-                );
-                preferences.edit()
-                        .putString(
-                                Common.KEY_FORCE_STOP_METHOD,
-                                Common.VALUE_FORCE_STOP_ROOT
-                        )
-                        .apply();
-
-                android.widget.Toast.makeText(
-                        requireContext(),
-                        R.string.root_force_stop_auto_enabled,
-                        android.widget.Toast.LENGTH_LONG
-                ).show();
-            }
-
-            updateRuntimeStatus();
-        });
     }
 
     private void applyBatch(boolean enable)

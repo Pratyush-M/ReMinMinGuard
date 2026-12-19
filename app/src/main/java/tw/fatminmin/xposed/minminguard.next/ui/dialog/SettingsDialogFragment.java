@@ -37,7 +37,6 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 
-import tw.fatminmin.xposed.minminguard.next.BuildConfig;
 import tw.fatminmin.xposed.minminguard.next.Common;
 import tw.fatminmin.xposed.minminguard.next.ZygiskBackendInstaller;
 import tw.fatminmin.xposed.minminguard.next.R;
@@ -53,7 +52,6 @@ public class SettingsDialogFragment extends DialogFragment
     private MaterialCheckBox mCbShowDebugInfo;
     private MaterialCheckBox mCbShowLauncherIcon;
     private MaterialCheckBox mCbEnableCr;
-    private Button mBtnForceStopMethod;
 
     private final ActivityResultLauncher<String> mExportLauncher =
             registerForActivityResult(new ActivityResultContracts.CreateDocument("application/json"), uri ->
@@ -105,21 +103,11 @@ public class SettingsDialogFragment extends DialogFragment
 
         v.findViewById(R.id.btn_theme).setOnClickListener(view -> showThemeDialog());
         v.findViewById(R.id.btn_sort).setOnClickListener(view -> showSortDialog());
-        mBtnForceStopMethod = v.findViewById(R.id.btn_force_stop_method);
-        updateForceStopMethodButton();
-        mBtnForceStopMethod.setOnClickListener(view -> showForceStopMethodDialog());
         v.findViewById(R.id.btn_user_prefixes).setOnClickListener(view -> showUserPrefixesDialog());
 
         Button btnInstallZygisk = v.findViewById(R.id.btn_install_zygisk_backend);
-        if (BuildConfig.DEBUG)
-        {
-            btnInstallZygisk.setVisibility(View.VISIBLE);
-            btnInstallZygisk.setOnClickListener(view -> confirmZygiskBackendInstall(btnInstallZygisk));
-        }
-        else
-        {
-            btnInstallZygisk.setVisibility(View.GONE);
-        }
+        btnInstallZygisk.setVisibility(View.VISIBLE);
+        btnInstallZygisk.setOnClickListener(view -> confirmZygiskBackendInstall(btnInstallZygisk));
 
         v.findViewById(R.id.btn_export).setOnClickListener(view ->
                 mExportLauncher.launch("MinMinGuardNext-config.json"));
@@ -286,58 +274,6 @@ public class SettingsDialogFragment extends DialogFragment
         return 0;
     }
 
-    private void updateForceStopMethodButton()
-    {
-        if (mBtnForceStopMethod == null)
-        {
-            return;
-        }
-
-        String method = mUiPref.getString(
-                Common.KEY_FORCE_STOP_METHOD,
-                Common.VALUE_FORCE_STOP_MANUAL
-        );
-        int label = Common.VALUE_FORCE_STOP_ROOT.equals(method)
-                ? R.string.setting_force_stop_root
-                : R.string.setting_force_stop_manual;
-        mBtnForceStopMethod.setText(getString(
-                R.string.setting_force_stop_method_selected,
-                getString(label)
-        ));
-    }
-
-    private void showForceStopMethodDialog()
-    {
-        String[] items = {
-                getString(R.string.setting_force_stop_manual),
-                getString(R.string.setting_force_stop_root)
-        };
-
-        String current = mUiPref.getString(
-                Common.KEY_FORCE_STOP_METHOD,
-                Common.VALUE_FORCE_STOP_MANUAL
-        );
-        int checked = Common.VALUE_FORCE_STOP_ROOT.equals(current) ? 1 : 0;
-
-        new MaterialAlertDialogBuilder(requireContext())
-                .setTitle(R.string.setting_force_stop_method)
-                .setSingleChoiceItems(items, checked, (dialog, which) ->
-                {
-                    String method = which == 1
-                            ? Common.VALUE_FORCE_STOP_ROOT
-                            : Common.VALUE_FORCE_STOP_MANUAL;
-
-                    mUiPref.edit()
-                            .putString(Common.KEY_FORCE_STOP_METHOD, method)
-                            .apply();
-
-                    updateForceStopMethodButton();
-                    dialog.dismiss();
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
-    }
-
     private void showUserPrefixesDialog()
     {
         final EditText edit = new EditText(requireContext());
@@ -378,11 +314,6 @@ public class SettingsDialogFragment extends DialogFragment
                     mUiPref.getBoolean(Common.KEY_SHOW_SYSTEM_APPS, false));
             ui.put(Common.KEY_SHOW_LAUNCHER_ICON,
                     mUiPref.getBoolean(Common.KEY_SHOW_LAUNCHER_ICON, true));
-            ui.put(Common.KEY_FORCE_STOP_METHOD,
-                    mUiPref.getString(
-                            Common.KEY_FORCE_STOP_METHOD,
-                            Common.VALUE_FORCE_STOP_MANUAL
-                    ));
             root.put("ui", ui);
 
             OutputStream os = requireContext().getContentResolver().openOutputStream(uri, "w");
@@ -441,21 +372,7 @@ public class SettingsDialogFragment extends DialogFragment
                     uiEditor.putBoolean(Common.KEY_SHOW_LAUNCHER_ICON,
                             ui.getBoolean(Common.KEY_SHOW_LAUNCHER_ICON));
                 }
-                if (ui.has(Common.KEY_FORCE_STOP_METHOD))
-                {
-                    String method = ui.optString(
-                            Common.KEY_FORCE_STOP_METHOD,
-                            Common.VALUE_FORCE_STOP_MANUAL
-                    );
-                    if (!Common.VALUE_FORCE_STOP_ROOT.equals(method)
-                            && !Common.VALUE_FORCE_STOP_MANUAL.equals(method))
-                    {
-                        method = Common.VALUE_FORCE_STOP_MANUAL;
-                    }
-                    uiEditor.putString(Common.KEY_FORCE_STOP_METHOD, method);
-                }
                 uiEditor.apply();
-                updateForceStopMethodButton();
             }
 
             Toast.makeText(requireContext(), R.string.msg_config_imported, Toast.LENGTH_SHORT).show();

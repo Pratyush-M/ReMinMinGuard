@@ -13,7 +13,6 @@ import android.net.Uri;
 import android.os.AsyncTask;
 import android.os.Handler;
 import android.os.Looper;
-import android.provider.Settings;
 import android.view.View;
 import android.os.Bundle;
 import android.view.Menu;
@@ -50,6 +49,7 @@ import java.util.Set;
 
 import tw.fatminmin.xposed.minminguard.next.Common;
 import tw.fatminmin.xposed.minminguard.next.PrefFileManager;
+import tw.fatminmin.xposed.minminguard.next.RootAccessChecker;
 import tw.fatminmin.xposed.minminguard.next.RootForceStopper;
 import tw.fatminmin.xposed.minminguard.next.R;
 import tw.fatminmin.xposed.minminguard.next.ui.adapter.ModeFragmentAdapter;
@@ -105,6 +105,8 @@ public class MainActivity extends AppCompatActivity
     private ProgressDialog rootForceStopProgress;
     private SwipeRefreshLayout swipeRefreshLayout;
     private PrefFileManager prefFileManager;
+    private RootAccessChecker.Status rootAccessStatus = RootAccessChecker.Status.CHECKING;
+    private boolean rootCheckInFlight;
 
     // Coalesce multiple checkbox changes (including batch selection) into one grant-sync job.
     private final Handler grantSyncHandler = new Handler(Looper.getMainLooper());
@@ -117,16 +119,14 @@ public class MainActivity extends AppCompatActivity
             (sharedPreferences, key) -> queueGrantSync(key);
 
     /*
-     * App switches are staged here until the user completes the manual
-     * force-stop flow. Keys are the exact SharedPreferences keys used by the
-     * module (package name for blacklist, package_whitelist for whitelist).
+     * App switches are staged until the root force-stop transaction completes.
+     * Keys are the exact SharedPreferences keys used by the module (package
+     * name for blacklist, package_whitelist for whitelist).
      */
     private final Map<String, Boolean> stagedBooleanSettings = new HashMap<>();
     private ArrayList<String> packagesAwaitingForceStop = new ArrayList<>();
     private int forceStopPackageIndex;
     private String applyingMode;
-    private static final int REQUEST_APP_DETAILS = 8401;
-
     private static final String STATE_STAGED_KEYS = "rmmg_staged_keys";
     private static final String STATE_STAGED_VALUES = "rmmg_staged_values";
     private static final String STATE_FORCE_STOP_PACKAGES = "rmmg_force_stop_packages";
@@ -196,6 +196,16 @@ public class MainActivity extends AppCompatActivity
         }
 
         super.onCreate(savedInstanceState);
+
+        // v4 requires working root access and the app's Zygisk companion.
+        // Keep the main interface behind the mandatory first-run setup gate.
+        if (!SetupActivity.isSetupComplete(this))
+        {
+            startActivity(new Intent(this, SetupActivity.class));
+            finish();
+            return;
+        }
+
         prefFileManager.fixFolderPermissionsAsync();
 
         Context ctx = ContextCompat.createDeviceProtectedStorageContext(this);
@@ -339,6 +349,7 @@ public class MainActivity extends AppCompatActivity
         });
 
         refresh(true);
+        checkRootAccess();
     }
 
     @Override
@@ -365,16 +376,6 @@ public class MainActivity extends AppCompatActivity
         super.onSaveInstanceState(outState);
     }
 
-    @Override
-    protected void onActivityResult(int requestCode, int resultCode, Intent data)
-    {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == REQUEST_APP_DETAILS && applyingMode != null
-                && forceStopPackageIndex < packagesAwaitingForceStop.size())
-        {
-            showForceStopConfirmation();
-        }
-    }
 
     @Override
     public void onBackPressed()
@@ -532,9 +533,71 @@ public class MainActivity extends AppCompatActivity
         return false;
     }
 
+    /** Current root state shared by all three main-screen tabs. */
+    public RootAccessChecker.Status getRootAccessStatus()
+    {
+        return rootAccessStatus;
+    }
+
+    /** Run one root check and publish the result to every attached tab. */
+    public void checkRootAccess()
+    {
+        if (rootCheckInFlight)
+        {
+            return;
+        }
+
+        rootCheckInFlight = true;
+        rootAccessStatus = RootAccessChecker.Status.CHECKING;
+        updateRootAccessStatusOnFragments();
+
+        RootAccessChecker.check(status ->
+        {
+            if (isFinishing() || isDestroyed())
+            {
+                return;
+            }
+            rootCheckInFlight = false;
+            rootAccessStatus = status;
+            updateRootAccessStatusOnFragments();
+        });
+    }
+
+    private void updateRootAccessStatusOnFragments()
+    {
+        if (mAdapter == null || mViewPager == null)
+        {
+            return;
+        }
+        for (int i = 0; i < mAdapter.getCount(); i++)
+        {
+            MainFragment fragment = getFragmentAt(i);
+            if (fragment != null)
+            {
+                fragment.setRootAccessStatus(rootAccessStatus);
+            }
+        }
+    }
+
     /** Start applying the staged configuration for the selected mode tab. */
     public void applyPendingChanges(MainFragment.FragmentMode mode)
     {
+        if (rootCheckInFlight)
+        {
+            Toast.makeText(this, "Root access is still being checked. Please try again shortly.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (rootAccessStatus != RootAccessChecker.Status.AVAILABLE)
+        {
+            new AlertDialog.Builder(this)
+                    .setTitle("Root access required")
+                    .setMessage("ReMinMinGuard needs working root access to apply changes and force-stop affected apps. Enable root access for ReMinMinGuard in your root manager, then check again.")
+                    .setPositiveButton(R.string.root_check_access, (dialog, which) -> checkRootAccess())
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show();
+            return;
+        }
+
         if (applyingMode != null)
         {
             Toast.makeText(this, "An apply operation is already in progress.", Toast.LENGTH_SHORT).show();
@@ -588,18 +651,7 @@ public class MainActivity extends AppCompatActivity
         }
         else
         {
-            String forceStopMethod = uiPref.getString(
-                    Common.KEY_FORCE_STOP_METHOD,
-                    Common.VALUE_FORCE_STOP_MANUAL
-            );
-            if (Common.VALUE_FORCE_STOP_ROOT.equals(forceStopMethod))
-            {
-                showRootForceStopOverview();
-            }
-            else
-            {
-                showForceStopOverview();
-            }
+            showRootForceStopOverview();
         }
     }
 
@@ -707,8 +759,6 @@ public class MainActivity extends AppCompatActivity
                 ))
                 .setPositiveButton(R.string.root_force_stop_retry,
                         (dialog, which) -> forceStopNextPackageWithRoot())
-                .setNeutralButton(R.string.root_force_stop_use_manual,
-                        (dialog, which) -> showForceStopStep())
                 .setNegativeButton(R.string.root_force_stop_cancel_apply,
                         (dialog, which) -> cancelApplyWorkflow())
                 .setOnCancelListener(dialog -> cancelApplyWorkflow())
@@ -721,26 +771,6 @@ public class MainActivity extends AppCompatActivity
         {
             rootForceStopProgress.dismiss();
         }
-    }
-
-    private void showForceStopOverview()
-    {
-        if (applyingMode == null)
-        {
-            return;
-        }
-
-        int count = packagesAwaitingForceStop.size();
-        new AlertDialog.Builder(this)
-                .setTitle("Apps need to be force-stopped")
-                .setMessage("The proposed configuration changes the active blocking state of " + count
-                        + " installed apps. ReMinMinGuard will open each app's App info page one at a time.\n\n"
-                        + "Tap Force stop where it is available, return here, and confirm each app. If Force stop is disabled, you can continue; a protected system app may keep its old configuration until Android restarts its process.\n\n"
-                        + "No settings will be saved until you complete every step.")
-                .setPositiveButton("Continue", (dialog, which) -> showForceStopStep())
-                .setNegativeButton("Cancel apply", (dialog, which) -> cancelApplyWorkflow())
-                .setOnCancelListener(dialog -> cancelApplyWorkflow())
-                .show();
     }
 
     private String getDisplayName(String packageName)
@@ -757,81 +787,16 @@ public class MainActivity extends AppCompatActivity
         }
     }
 
-    private void showForceStopStep()
-    {
-        if (applyingMode == null)
-        {
-            return;
-        }
-        if (forceStopPackageIndex >= packagesAwaitingForceStop.size())
-        {
-            commitPendingSettings();
-            return;
-        }
-
-        final String packageName = packagesAwaitingForceStop.get(forceStopPackageIndex);
-        final String appName = getDisplayName(packageName);
-        final int step = forceStopPackageIndex + 1;
-        final int total = packagesAwaitingForceStop.size();
-
-        new AlertDialog.Builder(this)
-                .setTitle("Force-stop app (" + step + " of " + total + ")")
-                .setMessage("The configuration change affects " + appName + ".\n\nOpen its App info page and tap Force stop, then return to ReMinMinGuard. If Force stop is disabled because the app is not running, you can still confirm and continue.\n\nYour settings have not been saved yet.")
-                .setPositiveButton("Open App Info", (dialog, which) -> openAppInfo(packageName))
-                .setNegativeButton("Cancel apply", (dialog, which) -> cancelApplyWorkflow())
-                .setOnCancelListener(dialog -> cancelApplyWorkflow())
-                .show();
-    }
-
-    private void openAppInfo(String packageName)
-    {
-        Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
-        intent.setData(Uri.fromParts("package", packageName, null));
-        try
-        {
-            startActivityForResult(intent, REQUEST_APP_DETAILS);
-        }
-        catch (Exception e)
-        {
-            new AlertDialog.Builder(this)
-                    .setTitle("Could not open App info")
-                    .setMessage("No settings were saved. ReMinMinGuard could not open App info for " + getDisplayName(packageName) + ".\n\n" + e.getMessage())
-                    .setPositiveButton(android.R.string.ok, (dialog, which) -> showForceStopStep())
-                    .setNegativeButton("Cancel apply", (dialog, which) -> cancelApplyWorkflow())
-                    .show();
-        }
-    }
-
-    private void showForceStopConfirmation()
-    {
-        if (applyingMode == null || forceStopPackageIndex >= packagesAwaitingForceStop.size())
-        {
-            return;
-        }
-
-        String packageName = packagesAwaitingForceStop.get(forceStopPackageIndex);
-        String appName = getDisplayName(packageName);
-        new AlertDialog.Builder(this)
-                .setTitle("Confirm force stop")
-                .setMessage("Did you tap Force stop for " + appName + "? If Force stop was disabled, you can confirm and continue. If Android does not allow this app to be stopped, its running process may retain the old configuration until it restarts.\n\nNothing has been applied yet.")
-                .setPositiveButton("Yes, continue", (dialog, which) ->
-                {
-                    forceStopPackageIndex++;
-                    showForceStopStep();
-                })
-                .setNeutralButton("Open App Info again", (dialog, which) -> showForceStopStep())
-                .setNegativeButton("Cancel apply", (dialog, which) -> cancelApplyWorkflow())
-                .setOnCancelListener(dialog -> cancelApplyWorkflow())
-                .show();
-    }
-
+    /** Cancel the root force-stop transaction without discarding staged UI changes. */
     private void cancelApplyWorkflow()
     {
         dismissRootForceStopProgress();
         applyingMode = null;
         packagesAwaitingForceStop.clear();
         forceStopPackageIndex = 0;
-        Toast.makeText(this, "Apply cancelled. Your staged changes are still pending and were not saved.", Toast.LENGTH_LONG).show();
+        Toast.makeText(this,
+                "Apply cancelled. Your staged changes are still pending and were not saved.",
+                Toast.LENGTH_LONG).show();
     }
 
     private void commitPendingSettings()

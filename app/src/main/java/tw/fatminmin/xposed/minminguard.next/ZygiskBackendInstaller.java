@@ -21,9 +21,9 @@ import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 
 /**
- * Installs the app-embedded Zygisk backend through KernelSU's public ksud CLI.
- * The v4 runtime applies package eligibility before initializing LSPlant and
- * installing the selected app's Java method hooks.
+ * Installs and verifies the app-embedded Zygisk backend using the active root
+ * manager's module installer. The module payload is a standard Zygisk module
+ * and is compatible with KernelSU, APatch and Magisk module packaging.
  */
 public final class ZygiskBackendInstaller
 {
@@ -79,6 +79,123 @@ public final class ZygiskBackendInstaller
         });
     }
 
+    /**
+     * Checks that the companion has been activated by the root manager after
+     * a reboot. A staged modules_update copy is deliberately not treated as
+     * active, and disabled or removal-pending modules are rejected.
+     */
+    public static void checkInstalled(Context context, Callback callback)
+    {
+        EXECUTOR.execute(() ->
+        {
+            Result result = checkInstalledNow();
+            if (callback != null)
+            {
+                MAIN.post(() -> callback.onResult(result));
+            }
+        });
+    }
+
+    private static Result checkInstalledNow()
+    {
+        String modulePath = "/data/adb/modules/" + MODULE_ID;
+        String updatePath = "/data/adb/modules_update/" + MODULE_ID;
+        String expectedVersionCode = Integer.toString(BuildConfig.VERSION_CODE);
+        String command = "if [ -d '" + updatePath + "' ]; then echo pending_reboot; "
+                + "elif [ ! -d '" + modulePath + "' ]; then echo missing; "
+                + "elif [ -f '" + modulePath + "/disable' ]; then echo disabled; "
+                + "elif [ -f '" + modulePath + "/remove' ]; then echo pending_removal; "
+                + "elif grep -Fqx 'versionCode=" + expectedVersionCode + "' '" + modulePath + "/module.prop' "
+                + "&& { [ -s '" + modulePath + "/zygisk/arm64-v8a.so' ] "
+                + "|| [ -s '" + modulePath + "/zygisk/armeabi-v7a.so' ]; }; then echo active; "
+                + "else echo incomplete; fi";
+
+        Process process = null;
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        Thread outputReader = null;
+        try
+        {
+            process = new ProcessBuilder("su", "-c", command)
+                    .redirectErrorStream(true)
+                    .start();
+            final Process runningProcess = process;
+            outputReader = new Thread(() -> copyOutput(runningProcess, output),
+                    "ReMinMinGuard-ZygiskVerifyOutput");
+            outputReader.setDaemon(true);
+            outputReader.start();
+
+            long deadline = SystemClock.elapsedRealtime() + 30_000L;
+            boolean finished = false;
+            while (SystemClock.elapsedRealtime() < deadline)
+            {
+                try
+                {
+                    process.exitValue();
+                    finished = true;
+                    break;
+                }
+                catch (IllegalThreadStateException stillRunning)
+                {
+                    Thread.sleep(100L);
+                }
+            }
+            if (!finished)
+            {
+                process.destroy();
+                if (outputReader != null) outputReader.join(1_000L);
+                return new Result(false, -1, outputText(output),
+                        "Timed out while checking the installed Zygisk companion.", false);
+            }
+            if (outputReader != null) outputReader.join(1_000L);
+
+            int exitCode = process.exitValue();
+            String state = outputText(output).trim();
+            boolean active = exitCode == 0 && "active".equals(state);
+            String error;
+            switch (state)
+            {
+                case "pending_reboot":
+                    error = "The Zygisk companion update is still waiting for a reboot.";
+                    break;
+                case "disabled":
+                    error = "The ReMinMinGuard Zygisk companion is installed but disabled in the root manager.";
+                    break;
+                case "pending_removal":
+                    error = "The ReMinMinGuard Zygisk companion is marked for removal.";
+                    break;
+                case "incomplete":
+                    error = "The installed companion is incomplete or missing its native Zygisk library.";
+                    break;
+                case "missing":
+                    error = "The ReMinMinGuard Zygisk companion was not found in /data/adb/modules.";
+                    break;
+                default:
+                    error = active ? null : "Could not verify the installed Zygisk companion (exit "
+                            + exitCode + ").";
+                    break;
+            }
+            return new Result(active, exitCode, state, error, false);
+        }
+        catch (IOException e)
+        {
+            return new Result(false, -1, outputText(output),
+                    e.getMessage() == null ? "Unable to run the root verification command." : e.getMessage(),
+                    false);
+        }
+        catch (InterruptedException e)
+        {
+            Thread.currentThread().interrupt();
+            if (process != null) process.destroy();
+            return new Result(false, -1, outputText(output),
+                    "Companion verification was interrupted.", false);
+        }
+        catch (Throwable e)
+        {
+            if (process != null) process.destroy();
+            return new Result(false, -1, outputText(output), e.toString(), false);
+        }
+    }
+
     private static Result installNow(Context context)
     {
         File moduleZip = null;
@@ -92,10 +209,18 @@ public final class ZygiskBackendInstaller
 
             String path = shellQuote(moduleZip.getAbsolutePath());
             String command = "if command -v ksud >/dev/null 2>&1; then "
-                    + "ksud module install " + path
+                    + "echo 'Root manager: KernelSU'; ksud module install " + path
                     + "; elif [ -x /data/adb/ksud ]; then "
-                    + "/data/adb/ksud module install " + path
-                    + "; else echo 'KernelSU ksud CLI was not found'; exit 127; fi";
+                    + "echo 'Root manager: KernelSU'; /data/adb/ksud module install " + path
+                    + "; elif command -v apd >/dev/null 2>&1; then "
+                    + "echo 'Root manager: APatch'; apd module install " + path
+                    + "; elif [ -x /data/adb/ap/bin/apd ]; then "
+                    + "echo 'Root manager: APatch'; /data/adb/ap/bin/apd module install " + path
+                    + "; elif command -v magisk >/dev/null 2>&1; then "
+                    + "echo 'Root manager: Magisk'; magisk --install-module " + path
+                    + "; elif [ -x /data/adb/magisk ]; then "
+                    + "echo 'Root manager: Magisk'; /data/adb/magisk --install-module " + path
+                    + "; else echo 'No supported module installer CLI found (KernelSU ksud, APatch apd or Magisk)'; exit 127; fi";
 
             process = new ProcessBuilder("su", "-c", command)
                     .redirectErrorStream(true)
@@ -129,7 +254,7 @@ public final class ZygiskBackendInstaller
                 process.destroy();
                 if (outputReader != null) outputReader.join(2_000L);
                 return new Result(false, -1, outputText(output),
-                        "KernelSU module installation timed out.", false);
+                        "Root-manager module installation timed out.", false);
             }
 
             if (outputReader != null)
@@ -140,7 +265,7 @@ public final class ZygiskBackendInstaller
             int exitCode = process.exitValue();
             String commandOutput = outputText(output).trim();
             return new Result(exitCode == 0, exitCode, commandOutput,
-                    exitCode == 0 ? null : "ksud module install failed with exit code " + exitCode + ".",
+                    exitCode == 0 ? null : "Zygisk companion installation failed with exit code " + exitCode + ".",
                     exitCode == 0);
         }
         catch (IOException e)
@@ -154,7 +279,7 @@ public final class ZygiskBackendInstaller
             Thread.currentThread().interrupt();
             if (process != null) process.destroy();
             return new Result(false, -1, outputText(output),
-                    "KernelSU module installation was interrupted.", false);
+                    "Zygisk companion installation was interrupted.", false);
         }
         catch (Throwable e)
         {

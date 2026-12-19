@@ -77,18 +77,15 @@
     <string name="setting_sort_name">App name</string>
     <string name="setting_sort_package">Package name</string>
     <string name="setting_sort_blocked">Ads blocked</string>
-    <string name="setting_force_stop_method">Force-stop method</string>
-    <string name="setting_force_stop_manual">Manual (recommended)</string>
-    <string name="setting_force_stop_root">Automatic (Root)</string>
     <string name="setting_export_config">Export configuration</string>
     <string name="setting_import_config">Import configuration</string>
     <string name="setting_user_prefixes">Custom ad class prefixes</string>
     <string name="setting_user_prefixes_hint">One class name prefix per line, e.g.\ncom.example.adnetwork\nViews from matching classes are treated as ads.</string>
-    <string name="setting_install_zygisk_backend">Install / Update v4 Zygisk backend (Debug)</string>
+    <string name="setting_install_zygisk_backend">Install / Update v4 Zygisk companion</string>
     <string name="zygisk_backend_install_title">Install the ReMinMinGuard v4 backend?</string>
-    <string name="zygisk_backend_install_message">This debug build will ask KernelSU for root access and install the native Zygisk companion embedded in this APK. A reboot is required. This bootstrap only verifies injection into app processes; ad-blocking hooks are not connected yet.</string>
+    <string name="zygisk_backend_install_message">ReMinMinGuard will use your granted root access to install or update its embedded Zygisk companion through the detected root manager (KernelSU, APatch or Magisk). A compatible Zygisk provider must already be installed and enabled. Reboot is required before the companion can load.</string>
     <string name="zygisk_backend_install_progress">Installing Zygisk backend&#8230;</string>
-    <string name="zygisk_backend_install_success">The Zygisk backend was installed. Reboot to activate it. This test build only logs app-process injection events.</string>
+    <string name="zygisk_backend_install_success">The ReMinMinGuard Zygisk companion was installed or updated. Reboot your device to activate it.</string>
     <string name="zygisk_backend_install_failed">Backend installation failed.
 
 %1$s
@@ -125,23 +122,55 @@
     <string name="runtime_root_unavailable">unavailable</string>
     <string name="runtime_root_failed">check failed</string>
     <string name="root_check_access">Check root access</string>
-    <string name="root_check_again">Check again</string>
 
 
     <!-- Automatic rooted force-stop workflow -->
     <string name="root_force_stop_overview_title">Automatic force-stop</string>
-    <string name="root_force_stop_overview_message">The proposed configuration changes the active blocking state of %1$d installed apps. ReMinMinGuard will request root access and force-stop each affected app automatically. Apps may close immediately and unsaved work may be lost. No settings will be saved until every required force-stop succeeds.</string>
-    <string name="root_force_stop_requesting_root">Requesting root access&#8230;</string>
+    <string name="root_force_stop_overview_message">The proposed configuration changes the active blocking state of %1$d installed apps. ReMinMinGuard will use its granted root access to force-stop each affected app automatically. Apps may close immediately and unsaved work may be lost. No settings will be saved until every required force-stop succeeds.</string>
     <string name="root_force_stop_progress">Force-stopping app %1$d of %2$d: %3$s</string>
     <string name="root_force_stop_failed_title">Automatic force-stop could not continue</string>
-    <string name="root_force_stop_auto_enabled">Root access is available. Automatic (Root) force-stop is now enabled.</string>
 
-    <string name="setting_force_stop_method_selected">Force-stop method: %1$s</string>
     <string name="root_force_stop_continue">Continue</string>
     <string name="root_force_stop_cancel_apply">Cancel apply</string>
     <string name="root_force_stop_retry">Retry</string>
-    <string name="root_force_stop_use_manual">Use manual method</string>
     <string name="root_force_stop_failed_message">ReMinMinGuard could not automatically force-stop %1$s. No settings have been saved.\n\nDetails: %2$s</string>
 
     <string name="msg_xposed_not_enabled">ReMinMinGuard has not reported a successful System Framework hook this boot. Check LSPosed scope and reboot.</string>
+
+
+    <!-- Mandatory v4 first-run setup -->
+    <string name="setup_title">Set up ReMinMinGuard v4</string>
+    <string name="setup_summary">Two requirements must be completed before ad blocking can start: grant ReMinMinGuard root access, install its Zygisk companion, enable one compatible Zygisk provider, and activate ReMinMinGuard in LSPosed with System Framework as its only scope.</string>
+    <string name="setup_root_heading">1. Enable root access</string>
+    <string name="setup_root_instructions">Open your root manager and enable root / Superuser access for ReMinMinGuard. In KernelSU or APatch, find ReMinMinGuard in the Superuser or Root access list and allow it. In Magisk, open Superuser and grant ReMinMinGuard access.
+
+Recent KernelSU and Magisk versions may not show a permission popup. Enable access in the manager first, then return and tap Check root access. Older Magisk versions may show a popup when you check; tap Grant and choose remember / always allow when offered.</string>
+    <string name="setup_check_root">Check root access</string>
+    <string name="setup_root_granted_button">Root access granted</string>
+    <string name="setup_status_root_required">Root access has not been verified yet.</string>
+    <string name="setup_checking_root">Checking root access&#8230; If your root manager shows a permission prompt, grant it.</string>
+    <string name="setup_root_available">Root access is granted and working. You can continue with the Zygisk provider and companion setup.</string>
+    <string name="setup_root_not_available">Root access is not available (%1$s). Open your root manager, enable Superuser access for ReMinMinGuard, then check again.</string>
+    <string name="setup_zygisk_heading">2. Confirm your Zygisk provider</string>
+    <string name="setup_zygisk_instructions">ReMinMinGuard\'s companion is a Zygisk module; it does not replace the Zygisk provider itself. Enable exactly one compatible provider in your root environment. Examples include Magisk\'s built-in Zygisk, or a provider such as BreZygisk, ZygiskNext or ReZygisk for root environments that need one. Do not enable multiple Zygisk providers at the same time. ReMinMinGuard cannot identify every third-party provider reliably, so this step must be confirmed manually. Follow your provider\'s compatibility instructions. Also enable ReMinMinGuard in LSPosed and select only System Framework in its scope. Do not add individual target apps to LSPosed scope.</string>
+    <string name="setup_provider_confirm">I have installed and enabled one compatible Zygisk provider.</string>
+    <string name="setup_install_backend">Install ReMinMinGuard Zygisk companion</string>
+    <string name="setup_installing_backend">Installing the Zygisk companion&#8230;</string>
+    <string name="setup_install_failed">The companion could not be installed. Check that root access is still granted and that your root manager is supported.
+
+Details: %1$s</string>
+    <string name="setup_waiting_reboot">The companion installation was submitted successfully. Reboot your device now. After reboot, open ReMinMinGuard again; setup will verify that the module is installed and enabled before unlocking the app.</string>
+    <string name="setup_verify_after_reboot">Check after reboot</string>
+    <string name="setup_verifying_after_reboot">Verifying root access and the installed Zygisk companion&#8230;</string>
+    <string name="setup_backend_not_ready">Setup is not complete yet.
+
+%1$s
+
+Check the module in your root manager, make sure it is enabled, and retry. If this is the first install, reboot and check again.</string>
+    <string name="setup_backend_not_ready_retry">The companion is not active yet. Check root access and module status, then try again.</string>
+    <string name="setup_provider_confirmation_required">Confirm that a compatible Zygisk provider is installed and enabled.</string>
+    <string name="setup_retry_verification">Retry setup</string>
+    <string name="setup_complete">Setup complete. Root access and the ReMinMinGuard companion have been verified.</string>
+    <string name="setup_continue">Continue to ReMinMinGuard</string>
+    <string name="setup_required_toast">Complete the required ReMinMinGuard v4 setup after reboot to continue.</string>
 </resources>
