@@ -11,7 +11,8 @@ on:
         description: 'Build and validate a signed APK without publishing a GitHub Release'
         required: true
         type: boolean
-        default: false      sync_existing_catalog_release:
+        default: false
+      sync_existing_catalog_release:
         description: 'Re-sync an already-published source release to the LSPosed catalog (manual recovery/test)'
         required: false
         type: boolean
