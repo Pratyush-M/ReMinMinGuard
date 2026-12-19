@@ -26,7 +26,7 @@ constexpr char kHookTargetClass[] = "com.reminminguard.hooktest.HookTarget";
 constexpr char kHookCallbackClass[] = "com.reminminguard.hooktest.HookCallbacks";
 constexpr char kHookTargetMethod[] = "calculate";
 constexpr char kHookCallbackMethod[] = "onCalculate";
-constexpr char kModulePackage[] = "tw.fatminmin.xposed.minminguard.next";
+constexpr char kModulePackage[] = "io.github.reminminguard.app";
 constexpr char kUrlBridgeClass[] =
         "tw.fatminmin.xposed.minminguard.next.blocker.RuntimeHookBridge";
 constexpr char kActivityBlockingBridgeClass[] =

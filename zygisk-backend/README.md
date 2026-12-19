@@ -8,7 +8,7 @@ The Zygisk companion is embedded in the ReMinMinGuard APK and installed from the
 - One compatible Zygisk provider already installed and enabled in the root environment.
 - ReMinMinGuard enabled in the compatible libxposed API 102 runtime with **System Framework only** selected in its scope.
 
-The companion does not provide Zygisk itself. It is a standard root-manager module installed by the app from native libraries packaged in the APK. The module ID is `reminminguard_zygisk`. A reboot is required after installation or update.
+The companion does not provide Zygisk itself. It is a standard root-manager module installed by the app from native libraries packaged in the APK. The module ID is `reminminguard_zygisk`. The Android application ID used for the settings storage path and self-exclusion is `io.github.reminminguard.app`. A reboot is required after installation or update.
 
 ## Selective process policy
 

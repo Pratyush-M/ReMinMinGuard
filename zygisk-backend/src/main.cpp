@@ -16,7 +16,7 @@
 namespace {
 
 constexpr char kLogTag[] = "ReMinMinGuard-Zygisk";
-constexpr char kModulePackage[] = "tw.fatminmin.xposed.minminguard.next";
+constexpr char kModulePackage[] = "io.github.reminminguard.app";
 constexpr char kSettingsFile[] = "shared_prefs/ModSettings.xml";
 constexpr uint32_t kRequestMagic = 0x524D4D47; // "RMMG"
 constexpr uint32_t kResponseMagic = 0x524D4D52; // "RMMR"

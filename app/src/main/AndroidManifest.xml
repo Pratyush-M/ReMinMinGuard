@@ -75,13 +75,13 @@
 
         <provider
                 android:name=".MinMinProvider"
-                android:authorities="tw.fatminmin.xposed.minminguard.next"
+                android:authorities="${applicationId}"
                 android:enabled="true"
                 android:exported="true"/>
 
         <provider
             android:name=".MinMinSettingsProvider"
-            android:authorities="tw.fatminmin.xposed.minminguard.next.settings"
+            android:authorities="${applicationId}.settings"
             android:enabled="true"
             android:exported="false">
         <grant-uri-permission android:pathPrefix="/prefs/" />
