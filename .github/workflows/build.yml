@@ -51,6 +51,9 @@ jobs:
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
 
+      - name: Validate LSPosed publishing script syntax
+        run: bash -n .github/scripts/publish-lsposed.sh
+
       - name: Build debug APK
         if: ${{ !startsWith(github.ref, 'refs/tags/') && !(github.event_name == 'workflow_dispatch' && inputs.validate_release_signing) }}
         run: ./gradlew assembleDebug
