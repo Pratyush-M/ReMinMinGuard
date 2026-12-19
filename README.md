@@ -30,24 +30,6 @@ ReMinMinGuard is a community-maintained Android in-app ad blocker. Version 4 use
 
 Ad blocking depends on the SDKs and ad implementations used by each app. Not every ad format or application is guaranteed to be supported. The Zygisk library is briefly loaded into a forked app process before its package-selection check; excluded processes are unloaded without initializing ReMinMinGuard's app hooks. This is not a guarantee of invisibility to apps or security tools that detect the Zygisk environment itself.
 
-## Screenshots
-
-### ReMinMinGuard — Blacklist mode
-
-<p align="center">
-  <img src="images/screenshot-blacklist.jpg" alt="ReMinMinGuard main screen in Blacklist mode, showing framework status, per-app switches, blocked-ad counts, and Apply" width="360" />
-</p>
-
-In Blacklist mode, only applications switched **ON** are selected for blocking. Use **Apply** to commit changes.
-
-### Per-app details
-
-<p align="center">
-  <img src="images/screenshot-app-details.jpg" alt="Per-app details dialog showing ad networks, ads blocked, and the URL filtering switch" width="360" />
-</p>
-
-Open an application's details to view its reported ad networks and blocked-ad count, and to enable or disable URL filtering for that app.
-
 ## Requirements and compatibility
 
 - **Android:** Android 8.0 (API 26) or newer.
@@ -74,9 +56,19 @@ Complete these steps in order. The first-run setup screen keeps the main app loc
 
 The root check runs an explicit `su -c id` command. On recent KernelSU and Magisk versions, you may need to grant access manually in the root manager before tapping **Check root access** again. Older Magisk versions may show a prompt during the check; grant access when prompted. Root access is mandatory for v4 setup and the automatic app-process management used when applying changes.
 
-### Updating from v3.x
+### Moving from the original v4.0.0 package
 
-Install the v4 APK using the same signing identity as your existing installation. Then review the LSPosed scope: v4 needs **System Framework only**, not the individual target-app scopes used by older releases. Make sure a compatible Zygisk provider is enabled, grant ReMinMinGuard root access in your root manager, and complete the in-app companion installation and reboot verification steps above.
+The GitHub-catalog build uses the new Android application ID `io.github.reminminguard.app`. It is a separate Android app identity from the original v4.0.0 package, so Android cannot install it as an in-place update.
+
+Before removing the original app:
+
+1. Open the original ReMinMinGuard installation and use **Settings → Export configuration**.
+2. Save the exported configuration file somewhere outside the app's private storage.
+3. Uninstall the original ReMinMinGuard app.
+4. Install this build and complete the first-run root, Zygisk provider, companion installation, reboot, and verification steps.
+5. Use **Settings → Import configuration** to restore the exported configuration.
+
+The Zygisk companion retains its module ID and is updated in place by the new app during setup. Root permission must be granted again for the new application ID. App-local data that is not part of the exported configuration, including the old installation's statistics, is not migrated automatically.
 
 ## Choosing a blocking mode
 
