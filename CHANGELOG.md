@@ -1,5 +1,16 @@
 # Changelog
 
+## v4.0.0 — Modern API 102 and selective Zygisk runtime
+
+- Migrate the System Framework integration to modern libxposed API 102.
+- Restrict LSPosed scope to **System Framework only**; target applications no longer need individual LSPosed scope entries.
+- Add an embedded Zygisk companion with LSPlant for selective application-process hooking based on Auto, Blacklist, and Whitelist policy.
+- Install and verify the companion from the app through the detected KernelSU, APatch, or Magisk module installer.
+- Make root access and one compatible, enabled Zygisk provider mandatory prerequisites, with a guided first-run setup and post-reboot verification.
+- Remove the legacy per-target Xposed scope workflow and manual force-stop option.
+- Retain supported API-based ad blocking, ad-view handling, URL filtering, custom class-prefix rules, and per-app blocking statistics.
+- Set Android 8.0 (API 26) as the minimum supported installation level; include native companion libraries for arm64-v8a and armeabi-v7a.
+
 ## v3.0.2 — Automatic root force-stop
 
 - Add a configurable force-stop method: Manual (recommended) or Automatic (Root).
