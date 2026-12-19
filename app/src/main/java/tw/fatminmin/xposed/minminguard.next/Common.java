@@ -30,9 +30,6 @@ public class Common
     public final static String VALUE_SORT_PACKAGE = "package";
     public final static String VALUE_SORT_BLOCKED = "blocked";
 
-    public final static String KEY_FORCE_STOP_METHOD = "force_stop_method";
-    public final static String VALUE_FORCE_STOP_MANUAL = "manual";
-    public final static String VALUE_FORCE_STOP_ROOT = "root";
 
     // Xposed Mod Pref
     public final static String KEY_MODE = "mode";

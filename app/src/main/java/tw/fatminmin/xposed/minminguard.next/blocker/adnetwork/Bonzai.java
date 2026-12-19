@@ -1,6 +1,6 @@
 package tw.fatminmin.xposed.minminguard.next.blocker.adnetwork;
 
-import de.robv.android.xposed.callbacks.XC_LoadPackage.LoadPackageParam;
+import tw.fatminmin.xposed.minminguard.next.blocker.RuntimeLoadPackageParam;
 import tw.fatminmin.xposed.minminguard.next.blocker.ApiBlocking;
 import tw.fatminmin.xposed.minminguard.next.blocker.Blocker;
 
@@ -10,7 +10,7 @@ public class Bonzai extends Blocker
     private static final String BANNER = "com.bonzai.view.BonzaiAdView";
     private static final String BANNER_PREFIX = "com.bonzai.view";
 
-    public boolean handleLoadPackage(final String packageName, LoadPackageParam lpparam)
+    public boolean handleLoadPackage(final String packageName, RuntimeLoadPackageParam lpparam)
     {
         boolean result = false;
 

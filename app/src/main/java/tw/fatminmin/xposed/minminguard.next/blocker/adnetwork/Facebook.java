@@ -1,6 +1,7 @@
 package tw.fatminmin.xposed.minminguard.next.blocker.adnetwork;
 
-import de.robv.android.xposed.callbacks.XC_LoadPackage;
+import tw.fatminmin.xposed.minminguard.next.blocker.RuntimeLoadPackageParam;
+
 import tw.fatminmin.xposed.minminguard.next.blocker.ApiBlocking;
 import tw.fatminmin.xposed.minminguard.next.blocker.Blocker;
 
@@ -14,7 +15,7 @@ public class Facebook extends Blocker
     private static final String NATIVE_AD = "com.facebook.ads.NativeAd";
     private static final String NATIVE_ADS_MGR = "com.facebook.ads.NativeAdsManager";
 
-    public boolean handleLoadPackage(final String packageName, XC_LoadPackage.LoadPackageParam lpparam)
+    public boolean handleLoadPackage(final String packageName, RuntimeLoadPackageParam lpparam)
     {
         boolean result = false;
 

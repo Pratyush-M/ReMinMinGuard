@@ -1,6 +1,7 @@
 package tw.fatminmin.xposed.minminguard.next.blocker.adnetwork;
 
-import de.robv.android.xposed.callbacks.XC_LoadPackage;
+import tw.fatminmin.xposed.minminguard.next.blocker.RuntimeLoadPackageParam;
+
 import tw.fatminmin.xposed.minminguard.next.blocker.ApiBlocking;
 import tw.fatminmin.xposed.minminguard.next.blocker.Blocker;
 
@@ -12,7 +13,7 @@ public class SourcekitMRAID extends Blocker {
     private static final String AD_INTERSTITIAL = "org.nexage.sourcekit.mraid.MRAIDInterstitial";
 
     @Override
-    public boolean handleLoadPackage(String packageName, XC_LoadPackage.LoadPackageParam lpparam) {
+    public boolean handleLoadPackage(String packageName, RuntimeLoadPackageParam lpparam) {
         boolean result = false;
 
         result = ApiBlocking.removeBanner(packageName, BANNER, "show", lpparam);

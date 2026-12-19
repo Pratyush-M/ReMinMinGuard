@@ -1,6 +1,6 @@
 package tw.fatminmin.xposed.minminguard.next.blocker.adnetwork;
 
-import de.robv.android.xposed.callbacks.XC_LoadPackage.LoadPackageParam;
+import tw.fatminmin.xposed.minminguard.next.blocker.RuntimeLoadPackageParam;
 import tw.fatminmin.xposed.minminguard.next.blocker.ApiBlocking;
 import tw.fatminmin.xposed.minminguard.next.blocker.Blocker;
 
@@ -24,7 +24,7 @@ public class Startapp extends Blocker
     private static final String INTER_FUNC1 = "showAd";
     private static final String INTER_FUNC2 = "showSplash";
 
-    public boolean handleLoadPackage(final String packageName, LoadPackageParam lpparam)
+    public boolean handleLoadPackage(final String packageName, RuntimeLoadPackageParam lpparam)
     {
         boolean result = false;
 

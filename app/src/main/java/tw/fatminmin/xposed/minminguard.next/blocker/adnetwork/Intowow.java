@@ -1,6 +1,7 @@
 package tw.fatminmin.xposed.minminguard.next.blocker.adnetwork;
 
-import de.robv.android.xposed.callbacks.XC_LoadPackage;
+import tw.fatminmin.xposed.minminguard.next.blocker.RuntimeLoadPackageParam;
+
 import tw.fatminmin.xposed.minminguard.next.blocker.ApiBlocking;
 import tw.fatminmin.xposed.minminguard.next.blocker.Blocker;
 
@@ -29,7 +30,7 @@ public class Intowow extends Blocker
     private static final String STREAM_HELPER_FUNC_2 = "setActive";
     private static final String STREAM_HELPER_FUNC_3 = "setListener";
 
-    public boolean handleLoadPackage(final String packageName, XC_LoadPackage.LoadPackageParam lpparam)
+    public boolean handleLoadPackage(final String packageName, RuntimeLoadPackageParam lpparam)
     {
         boolean result = false;
 

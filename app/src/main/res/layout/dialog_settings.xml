@@ -59,12 +59,6 @@
                 android:layout_height="wrap_content"
                 android:text="@string/setting_sort"/>
 
-        <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_force_stop_method"
-                style="?attr/materialButtonOutlinedStyle"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/setting_force_stop_method"/>
 
         <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_user_prefixes"
@@ -72,6 +66,14 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="@string/setting_user_prefixes"/>
+
+        <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_install_zygisk_backend"
+                style="?attr/materialButtonOutlinedStyle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:visibility="gone"
+                android:text="@string/setting_install_zygisk_backend"/>
 
         <LinearLayout
                 android:layout_width="match_parent"

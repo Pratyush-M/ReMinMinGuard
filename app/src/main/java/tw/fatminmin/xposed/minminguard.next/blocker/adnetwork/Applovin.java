@@ -1,6 +1,7 @@
 package tw.fatminmin.xposed.minminguard.next.blocker.adnetwork;
 
-import de.robv.android.xposed.callbacks.XC_LoadPackage;
+import tw.fatminmin.xposed.minminguard.next.blocker.RuntimeLoadPackageParam;
+
 import tw.fatminmin.xposed.minminguard.next.blocker.ApiBlocking;
 import tw.fatminmin.xposed.minminguard.next.blocker.Blocker;
 
@@ -17,7 +18,7 @@ public class Applovin extends Blocker
     private static final String APPLOVIN_ADS = "com.applovin.impl.sdk.AppLovinAdServiceImpl";
     private static final String APPLOVIN_ADS_NESTED = APPLOVIN_ADS + "$a";
 
-    public boolean handleLoadPackage(final String packageName, XC_LoadPackage.LoadPackageParam lpparam)
+    public boolean handleLoadPackage(final String packageName, RuntimeLoadPackageParam lpparam)
     {
         boolean result = false;
 

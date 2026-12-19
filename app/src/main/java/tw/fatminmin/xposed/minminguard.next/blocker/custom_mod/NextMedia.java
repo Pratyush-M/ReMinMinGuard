@@ -1,6 +1,7 @@
 package tw.fatminmin.xposed.minminguard.next.blocker.custom_mod;
 
-import de.robv.android.xposed.callbacks.XC_LoadPackage;
+import tw.fatminmin.xposed.minminguard.next.blocker.RuntimeLoadPackageParam;
+
 import tw.fatminmin.xposed.minminguard.next.blocker.ApiBlocking;
 
 /**
@@ -17,8 +18,8 @@ public final class NextMedia
         throw new InstantiationException("This class is not for instantiation");
     }
 
-    static public void handleLoadPackage(final String packageName, XC_LoadPackage.LoadPackageParam lpparam)
+    static public boolean handleLoadPackage(final String packageName, RuntimeLoadPackageParam lpparam)
     {
-        ApiBlocking.blockAdFunctionWithResult(packageName, AD_UTILS, "skipAd", true, lpparam);
+        return ApiBlocking.blockAdFunctionWithResult(packageName, AD_UTILS, "skipAd", true, lpparam);
     }
 }
