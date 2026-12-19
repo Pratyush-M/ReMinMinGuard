@@ -1,11 +1,11 @@
+# ReMinMinGuard
+
 <p align="center">
   <img src="images/reminminguard-logo.png" alt="ReMinMinGuard logo" width="180" />
 </p>
 
-<h1 align="center">ReMinMinGuard</h1>
-
 <p align="center">
-  Per-app ad blocking for Android, powered by an Xposed-compatible framework.
+  Per-app ad blocking for Android, powered by libxposed API 102 and a selective Zygisk runtime.
 </p>
 
 <p align="center">
@@ -14,28 +14,31 @@
   · <a href="LICENSE">GPL-3.0 license</a>
 </p>
 
-ReMinMinGuard is a community-maintained Android Xposed module that blocks supported in-app ads. It combines API-level hooks with ad-view detection to suppress supported ad components and collapse the space they occupy. Blocking can be controlled per application, with optional URL filtering and per-app blocking statistics.
+ReMinMinGuard is a community-maintained Android in-app ad blocker. Version 4 uses the modern libxposed API 102 for its Android System Framework integration and an embedded Zygisk companion with LSPlant for selective app-process hooking.
+
+**Important:** v4 requires root access and a compatible, enabled Zygisk provider. The Zygisk companion is installed from the ReMinMinGuard app during first-run setup; it is not a replacement for the Zygisk provider.
 
 ## Features
 
-- **Per-app control:** choose Auto, Blacklist, or Whitelist mode and configure individual applications.
+- **Selective per-app blocking:** choose Auto, Blacklist, or Whitelist mode and configure individual applications.
+- **System Framework-only LSPosed scope:** target applications do not need to be added individually to LSPosed scope.
+- **Selective runtime:** the embedded Zygisk companion checks the app policy and initializes the hooking runtime only for eligible application processes.
 - **API-based ad blocking:** hooks supported advertising SDK methods to prevent ad loading or display.
 - **Ad-view handling:** detects supported ad view classes and removes or collapses them, including the space they occupy.
 - **Optional URL filtering:** enable WebView URL filtering for individual applications.
 - **Per-app statistics:** view detected ad networks and the number of ads blocked for an application.
-- **Runtime status:** see whether the System Framework hook has reported successfully for the current boot, and optionally check whether the app can execute a root command.
 
-Ad blocking depends on the SDKs and ad implementations used by each app. Not every ad format or application is guaranteed to be supported.
+Ad blocking depends on the SDKs and ad implementations used by each app. Not every ad format or application is guaranteed to be supported. The Zygisk library is briefly loaded into a forked app process before its package-selection check; excluded processes are unloaded without initializing ReMinMinGuard's app hooks. This is not a guarantee of invisibility to apps or security tools that detect the Zygisk environment itself.
 
 ## Screenshots
 
 ### ReMinMinGuard — Blacklist mode
 
 <p align="center">
-  <img src="images/screenshot-blacklist.jpg" alt="ReMinMinGuard main screen in Blacklist mode, showing framework and root status, per-app switches, blocked-ad counts, and Apply" width="360" />
+  <img src="images/screenshot-blacklist.jpg" alt="ReMinMinGuard main screen in Blacklist mode, showing framework status, per-app switches, blocked-ad counts, and Apply" width="360" />
 </p>
 
-In Blacklist mode, only applications switched **ON** are selected for blocking. The main screen also shows runtime status, per-app blocked-ad counts, and the **Apply** action.
+In Blacklist mode, only applications switched **ON** are selected for blocking. Use **Apply** to commit changes.
 
 ### Per-app details
 
@@ -45,79 +48,77 @@ In Blacklist mode, only applications switched **ON** are selected for blocking. 
 
 Open an application's details to view its reported ad networks and blocked-ad count, and to enable or disable URL filtering for that app.
 
-### LSPosed scope
-
-<p align="center">
-  <img src="images/screenshot-lsposed-scope.jpg" alt="LSPosed module scope with ReMinMinGuard enabled for System Framework and selected target applications" width="360" />
-</p>
-
-Enable ReMinMinGuard and select **System Framework** plus the applications you want it to handle. **ReMinMinGuard itself does not need to be selected.**
-
 ## Requirements and compatibility
 
-- **Android:** minimum installation level is Android 5.0 (API 21). The project is currently built with Android SDK 37 and targets SDK 36.
-- **Xposed runtime:** LSPosed or Vector is recommended. Other Xposed-compatible runtimes may work, but behaviour can vary by Android version, ROM, and framework implementation.
-- **Module scope:** Android System Framework and the target applications must be selected in the framework manager.
+- **Android:** Android 8.0 (API 26) or newer.
+- **Root manager:** KernelSU, APatch, or Magisk with working root access and a supported module-installation command.
+- **Zygisk provider:** one compatible provider must already be installed and enabled. Examples include Magisk's built-in Zygisk or a compatible provider such as BreZygisk, ZygiskNext, or ReZygisk. Provider compatibility depends on the root environment and Android build.
+- **Xposed runtime:** a compatible libxposed API 102 runtime, such as a compatible LSPosed build.
+- **LSPosed scope:** enable ReMinMinGuard for **System Framework only**. Do not add target apps to its LSPosed scope.
 
-ReMinMinGuard is a module, not a standalone ad-blocking service. Install and configure a compatible Xposed runtime for your device before enabling the module.
+Do not enable multiple Zygisk providers at the same time. ReMinMinGuard cannot reliably identify every third-party provider, so the first-run setup asks you to confirm that one compatible provider is enabled.
 
 ## Installation
 
-1. Install a compatible Xposed runtime and its manager for your Android device. Complete the runtime's own setup first.
-2. Download the latest ReMinMinGuard APK from the [GitHub Releases](https://github.com/Pratyush-M/ReMinMinGuard/releases) page and install it.
-3. Open LSPosed / Vector and enable the ReMinMinGuard module.
-4. In the module's scope, select **Android System Framework** and each target application where you want ad blocking.
-5. Do **not** add the ReMinMinGuard app itself to the scope.
-6. Reboot the device.
-7. Open ReMinMinGuard, confirm that the framework status is active, and choose Auto, Blacklist, or Whitelist mode.
+Complete these steps in order. The first-run setup screen keeps the main app locked until the required root and companion checks pass.
 
-### Choosing a mode
+1. **Install ReMinMinGuard.** Download the latest APK from the [GitHub Releases](https://github.com/Pratyush-M/ReMinMinGuard/releases) page and install it.
+2. **Grant root access.** Open KernelSU, APatch, or Magisk and allow Superuser/root access for ReMinMinGuard. Recent KernelSU and Magisk versions may not show a permission popup automatically; explicitly enable ReMinMinGuard in the root manager's Superuser or app-access list, then return to the setup screen.
+3. **Enable one Zygisk provider.** Install and enable a provider compatible with your root environment. Examples are Magisk's built-in Zygisk, BreZygisk, ZygiskNext, or ReZygisk where supported. Do not enable more than one provider.
+4. **Configure LSPosed.** Enable the ReMinMinGuard module and select **System Framework as its only scope**. Remove individual target apps from this module's scope. Do not add the ReMinMinGuard app itself.
+5. **Run the guided setup.** Open ReMinMinGuard, tap **Check root access**, confirm that your Zygisk provider is installed and enabled, then tap **Install ReMinMinGuard Zygisk companion**. The app packages the companion from the native libraries embedded in the APK and invokes the detected root manager's module installer. You do not need to download or flash a separate ReMinMinGuard module ZIP.
+6. **Reboot.** The setup screen will ask you to reboot after installation.
+7. **Verify setup.** Open ReMinMinGuard again after reboot. It checks root access and confirms that the companion is installed and enabled. When verification succeeds, tap **Continue to ReMinMinGuard**.
 
-- **Auto:** apply blocking to all applications covered by the module's scope.
+### Root permission notes
+
+The root check runs an explicit `su -c id` command. On recent KernelSU and Magisk versions, you may need to grant access manually in the root manager before tapping **Check root access** again. Older Magisk versions may show a prompt during the check; grant access when prompted. Root access is mandatory for v4 setup and the automatic app-process management used when applying changes.
+
+### Updating from v3.x
+
+Install the v4 APK using the same signing identity as your existing installation. Then review the LSPosed scope: v4 needs **System Framework only**, not the individual target-app scopes used by older releases. Make sure a compatible Zygisk provider is enabled, grant ReMinMinGuard root access in your root manager, and complete the in-app companion installation and reboot verification steps above.
+
+## Choosing a blocking mode
+
+- **Auto:** apply blocking to all eligible application processes.
 - **Blacklist:** block ads only in applications switched **ON** in ReMinMinGuard.
-- **Whitelist:** block ads generally, except in applications switched **ON** in ReMinMinGuard.
+- **Whitelist:** allow ads in applications switched **ON**; block ads in other eligible applications.
 
-The framework scope and the in-app mode work together: the framework determines which app processes receive the module, while the selected mode determines whether ReMinMinGuard applies its blocking behaviour in those apps.
+The in-app selection controls which application processes are eligible for ReMinMinGuard's hooks. LSPosed is used for the System Framework integration; individual target apps do not need LSPosed scope entries.
 
 ## Applying app-selection changes
 
-App-selection changes are staged until you tap **Apply**. ReMinMinGuard identifies the applications whose active blocking state will change and asks you to stop those apps before saving the new settings.
+Change the app switches or blocking mode, then tap **Apply**. ReMinMinGuard uses its required root access to stop affected applications so newly started processes can use the updated policy. An affected application may close immediately, so save any unsaved work before applying changes.
 
-Choose the force-stop method in **Settings**:
+## Runtime status
 
-- **Manual (recommended):** ReMinMinGuard opens each affected application's Android App Info page. Tap **Force stop**, return to ReMinMinGuard, and continue through the flow.
-- **Automatic (Root):** ReMinMinGuard requests root access and force-stops each affected app for you. A successful **Check root access** test automatically selects this method. You can switch back to Manual at any time.
+The main screen reports System Framework status for the current boot. The first-run setup separately verifies root access and the installed Zygisk companion.
 
-The new settings are committed only after every required force-stop succeeds or the manual confirmation flow completes. If an automatic force-stop fails, you can retry, switch to the manual method, or cancel Apply. Cancelling leaves the previously saved configuration unchanged.
-
-**Warning:** force-stopping an application closes it immediately. Unsaved work in that application may be lost. Android may show the Force stop action as unavailable for an app that is not currently running.
-
-## Framework and root status
-
-The status bar reports two independent checks:
-
-- **Framework:** ReMinMinGuard reports **active** after its System Framework hook has initialized and its status report has been saved for the current boot. If it remains inactive, check that the module is enabled, System Framework is in scope, and the device has been rebooted after changing the scope.
-- **Root:** the status starts as **not checked**. Tap **Check root access** to run an explicit `su -c id` test. The result can be available, permission denied, unavailable, or check failed. Approve the request in your root manager if it asks. When root access is available, ReMinMinGuard automatically enables **Automatic (Root)** force-stop. Change the method in Settings whenever needed.
-
-Root access is optional. The Manual method remains available and is the recommended choice if you do not want ReMinMinGuard to close affected applications automatically.
+- **Framework active:** the System Framework integration has initialized and reported its status for the current boot.
+- **Framework not active:** check that ReMinMinGuard is enabled in LSPosed, that **System Framework** is its only scope, and that you rebooted after changing the scope.
+- **Root access:** root is checked during first-run setup. If access is later revoked, re-enable it in your root manager.
 
 ## Troubleshooting
 
+### Root access is denied or unavailable
+
+Open your root manager and explicitly allow ReMinMinGuard under its Superuser or app-access section. Return to the app and tap **Check root access** again. Confirm that the root manager itself is working.
+
+### Companion installation fails
+
+Confirm that root access is granted and that the installed root manager is KernelSU, APatch, or Magisk with its module installer available. Check that one compatible Zygisk provider is installed and enabled. Review the error shown by the setup screen.
+
+### Companion is not active after reboot
+
+Open the root manager's module list and check that **ReMinMinGuard Zygisk Backend** is present and enabled. Confirm that the Zygisk provider is still enabled, reboot if the root manager reports a pending module update, then reopen ReMinMinGuard and retry verification.
+
 ### Framework shows “not active”
 
-1. Confirm that ReMinMinGuard is enabled in LSPosed / Vector.
-2. Confirm **Android System Framework** is selected in the module scope.
-3. Confirm the target application is selected as well.
-4. Reboot after changing the scope, then unlock the device and open ReMinMinGuard again.
-5. ReMinMinGuard itself does not need to be in the module scope.
-
-### Root shows “not checked” or unavailable
-
-Tap **Check root access** to perform the test. If your root manager displays a permission prompt, grant or deny it as intended. When root is unavailable, use **Manual (recommended)** in Settings. A root result does not determine whether the Xposed framework is active.
+Confirm ReMinMinGuard is enabled in LSPosed, select **System Framework only**, and reboot after changing scope. Target apps must not be added to ReMinMinGuard's LSPosed scope.
 
 ### Ads are still visible in an application
 
-Check that the application is included in the Xposed module scope and enabled according to the selected mode. Some apps use ad SDKs or implementations that are not currently covered. When reporting an issue, include the app version, Android version, ROM, Xposed runtime, and relevant framework logs. Do not include private account information in logs.
+Confirm that the app is eligible under the selected mode and that its process has been restarted since the last policy change. Some apps use ad SDKs or formats that are not currently covered. When reporting an issue, include the app version, Android version, ROM, root manager, Zygisk provider, Xposed runtime, and relevant framework logs. Do not include private account information in logs.
 
 ## Building from source
 
@@ -125,6 +126,8 @@ Requirements:
 
 - JDK 17
 - Android SDK platform 37
+- Android NDK 30.0.16248370
+- CMake 4.1.2
 
 Build a debug APK:
 
@@ -132,7 +135,7 @@ Build a debug APK:
 ./gradlew assembleDebug
 ```
 
-The debug APK is generated at `app/build/outputs/apk/debug/app-debug.apk`.
+The debug APK is generated at `app/build/outputs/apk/debug/app-debug.apk`. The build includes the Zygisk companion libraries for `arm64-v8a` and `armeabi-v7a`.
 
 Production release builds are signed by the GitHub Actions release workflow. The release keystore and signing credentials must be configured as repository secrets; never commit a keystore or signing passwords to the repository.
 
