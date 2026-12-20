@@ -1,8 +1,9 @@
 package tw.fatminmin.xposed.minminguard.next.blocker;
 
+import tw.fatminmin.xposed.minminguard.next.ProviderContract;
+
 import android.content.ContentValues;
 import android.content.Context;
-import android.net.Uri;
 import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
@@ -27,7 +28,6 @@ import tw.fatminmin.xposed.minminguard.next.blocker.custom_mod.NextMedia;
  */
 public final class ApiBlockingRuntimeBridge {
     private static final String TAG = "ReMinMinGuard-ApiBlocker";
-    private static final Uri PROVIDER_URI = Uri.parse("content://tw.fatminmin.xposed.minminguard.next/");
     private static final String KEY_PACKAGE = "PKG_NAME";
     private static final String KEY_NETWORK = "AD_NETWORKS";
     private static final String KEY_BLOCK_COUNT = "BLOCK_NUM";
@@ -488,7 +488,8 @@ public final class ApiBlockingRuntimeBridge {
                     values.put(KEY_PACKAGE, targetPackage);
                     if (value instanceof Integer) values.put(key, (Integer) value);
                     else values.put(key, String.valueOf(value));
-                    targetContext.getContentResolver().update(PROVIDER_URI, values, null, null);
+                    targetContext.getContentResolver().update(
+                            ProviderContract.statisticsUri(targetPackage), values, null, null);
                 } catch (Throwable error) {
                     Log.w(TAG, "event=provider_update_failed package=" + targetPackage
                             + " field=" + key, error);

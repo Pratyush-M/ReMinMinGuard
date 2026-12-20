@@ -1,5 +1,7 @@
 package tw.fatminmin.xposed.minminguard.next.blocker;
 
+import tw.fatminmin.xposed.minminguard.next.ProviderContract;
+
 import android.content.ContentValues;
 import android.content.Context;
 import android.net.Uri;
@@ -31,8 +33,6 @@ import java.util.concurrent.TimeUnit;
  */
 public final class RuntimeHookBridge {
     private static final String TAG = "ReMinMinGuard-URLFilter";
-    private static final Uri PROVIDER_URI =
-            Uri.parse("content://tw.fatminmin.xposed.minminguard.next/");
     private static final String KEY_PACKAGE = "PKG_NAME";
     private static final String KEY_BLOCK_COUNT = "BLOCK_NUM";
     private static final ExecutorService REPORTER = Executors.newSingleThreadExecutor(r -> {
@@ -292,7 +292,7 @@ public final class RuntimeHookBridge {
                     values.put(KEY_PACKAGE, targetPackage);
                     values.put(KEY_BLOCK_COUNT, 1);
                     reportingContext.getContentResolver().update(
-                            PROVIDER_URI, values, null, null);
+                            ProviderContract.statisticsUri(targetPackage), values, null, null);
                 } catch (Throwable error) {
                     Log.w(TAG, "event=counter_update_failed package=" + targetPackage, error);
                 }

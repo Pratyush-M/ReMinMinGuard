@@ -21,9 +21,6 @@ public final class SettingsUriGrantManager
 {
     private static final String TAG = "ReMinMinGuard";
 
-    private static final String AUTHORITY =
-            Common.PACKAGE_NAME + ".settings";
-
     private static final int READ_PERMISSION =
             Intent.FLAG_GRANT_READ_URI_PERMISSION;
 
@@ -254,12 +251,7 @@ public final class SettingsUriGrantManager
             String packageName,
             int targetUid)
     {
-        Uri settingsUri = new Uri.Builder()
-                .scheme("content")
-                .authority(AUTHORITY)
-                .appendPath("prefs")
-                .appendPath(packageName)
-                .build();
+        Uri settingsUri = ProviderContract.settingsUri(packageName);
 
         boolean enabled = MinMinSettingsProvider.isEnabled(
                 prefs,

@@ -10,7 +10,6 @@ import tw.fatminmin.xposed.minminguard.next.BuildConfig;
 public final class Util {
     public static boolean DEBUG = BuildConfig.DEBUG;
     public static final String TAG = "MinMinGuard";
-    private static final String PACKAGE = "tw.fatminmin.xposed.minminguard.next";
 
     private Util() {
         throw new AssertionError("No instances");
@@ -19,7 +18,7 @@ public final class Util {
     public static String getAppVersion(Context context) {
         if (context == null) return null;
         try {
-            return context.getPackageManager().getPackageInfo(PACKAGE, 0).versionName;
+            return context.getPackageManager().getPackageInfo(BuildConfig.APPLICATION_ID, 0).versionName;
         } catch (PackageManager.NameNotFoundException ignored) {
             return null;
         }

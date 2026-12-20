@@ -1,8 +1,9 @@
 package tw.fatminmin.xposed.minminguard.next.blocker;
 
+import tw.fatminmin.xposed.minminguard.next.ProviderContract;
+
 import android.content.ContentValues;
 import android.content.Context;
-import android.net.Uri;
 import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
@@ -18,8 +19,6 @@ import java.util.concurrent.Executors;
  */
 public final class ApiBlockingTestBridge {
     private static final String TAG = "ReMinMinGuard-ApiBlocker";
-    private static final Uri REPORT_URI = Uri.parse(
-            "content://tw.fatminmin.xposed.minminguard.next/");
     private static final ExecutorService REPORTER = Executors.newSingleThreadExecutor(r -> {
         Thread thread = new Thread(r, "RMMG-ApiBlock-Reporter");
         thread.setDaemon(true);
@@ -98,7 +97,8 @@ public final class ApiBlockingTestBridge {
                     ContentValues values = new ContentValues();
                     values.put("PKG_NAME", targetPackage);
                     values.put("BLOCK_NUM", 1);
-                    targetContext.getContentResolver().update(REPORT_URI, values, null, null);
+                    targetContext.getContentResolver().update(
+                            ProviderContract.statisticsUri(targetPackage), values, null, null);
                 } catch (Throwable error) {
                     Log.w(TAG, "event=counter_update_failed package=" + targetPackage
                             + " method=" + method, error);

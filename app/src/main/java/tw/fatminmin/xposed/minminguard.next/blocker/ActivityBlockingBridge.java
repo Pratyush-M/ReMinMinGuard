@@ -1,5 +1,7 @@
 package tw.fatminmin.xposed.minminguard.next.blocker;
 
+import tw.fatminmin.xposed.minminguard.next.ProviderContract;
+
 import android.app.Activity;
 import android.content.ContentValues;
 import android.content.Context;
@@ -27,11 +29,6 @@ import java.util.concurrent.TimeUnit;
  */
 public final class ActivityBlockingBridge {
     private static final String TAG = "ReMinMinGuard-ActivityBlocker";
-    private static final Uri REPORT_URI = Uri.parse(
-            "content://tw.fatminmin.xposed.minminguard.next/");
-    private static final Uri SETTINGS_BASE_URI = Uri.parse(
-            "content://tw.fatminmin.xposed.minminguard.next.settings/prefs/");
-
     private static final String[] KNOWN_ACTIVITY_PREFIXES = {
             // AdMob / Google Mobile Ads.
             "com.google.android.gms.ads.AdActivity",
@@ -137,9 +134,7 @@ public final class ActivityBlockingBridge {
     }
 
     private void loadCustomPrefixes() {
-        Uri settingsUri = SETTINGS_BASE_URI.buildUpon()
-                .appendPath(targetPackage)
-                .build();
+        Uri settingsUri = ProviderContract.settingsUri(targetPackage);
 
         // The manager offers a persistable URI grant. Take it in the target
         // application process so it survives force-stop and device restart.
@@ -206,7 +201,8 @@ public final class ActivityBlockingBridge {
                 ContentValues values = new ContentValues();
                 values.put("PKG_NAME", targetPackage);
                 values.put("BLOCK_NUM", 1);
-                targetContext.getContentResolver().update(REPORT_URI, values, null, null);
+                targetContext.getContentResolver().update(
+                        ProviderContract.statisticsUri(targetPackage), values, null, null);
             } catch (Throwable error) {
                 Log.w(TAG, "event=counter_update_failed package=" + targetPackage, error);
             }

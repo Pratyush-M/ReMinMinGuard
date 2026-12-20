@@ -1,5 +1,7 @@
 package tw.fatminmin.xposed.minminguard.next.blocker;
 
+import tw.fatminmin.xposed.minminguard.next.ProviderContract;
+
 import android.app.Activity;
 import android.content.ContentValues;
 import android.content.Context;
@@ -39,11 +41,6 @@ import java.util.concurrent.TimeUnit;
  */
 public final class NameBlockingBridge {
     private static final String TAG = "ReMinMinGuard-NameBlocker";
-    private static final Uri REPORT_URI = Uri.parse(
-            "content://tw.fatminmin.xposed.minminguard.next/");
-    private static final Uri SETTINGS_BASE_URI = Uri.parse(
-            "content://tw.fatminmin.xposed.minminguard.next.settings/prefs/");
-
     private static final String KEY_PACKAGE = "PKG_NAME";
     private static final String KEY_NETWORK = "AD_NETWORKS";
     private static final String KEY_BLOCK_COUNT = "BLOCK_NUM";
@@ -373,7 +370,7 @@ public final class NameBlockingBridge {
     }
 
     private void loadCustomPrefixes() {
-        Uri settingsUri = SETTINGS_BASE_URI.buildUpon().appendPath(targetPackage).build();
+        Uri settingsUri = ProviderContract.settingsUri(targetPackage);
         try (Cursor cursor = targetContext.getContentResolver().query(
                 settingsUri, new String[]{"user_block_prefixes"}, null, null, null)) {
             if (cursor == null || !cursor.moveToFirst()) {
@@ -530,7 +527,8 @@ public final class NameBlockingBridge {
                     values.put(KEY_PACKAGE, targetPackage);
                     if (value instanceof Integer) values.put(key, (Integer) value);
                     else values.put(key, String.valueOf(value));
-                    targetContext.getContentResolver().update(REPORT_URI, values, null, null);
+                    targetContext.getContentResolver().update(
+                            ProviderContract.statisticsUri(targetPackage), values, null, null);
                 } catch (Throwable error) {
                     Log.w(TAG, "event=provider_update_failed package=" + targetPackage
                             + " field=" + key, error);
