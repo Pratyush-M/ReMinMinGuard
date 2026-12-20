@@ -40,8 +40,17 @@ add_library(reminminguard_zygisk_backend SHARED
         src/main.cpp
         src/lsplant_runtime.cpp)
 
+if(REMINMINGUARD_EXPECTED_SIGNER_SHA256
+        AND NOT REMINMINGUARD_EXPECTED_SIGNER_SHA256 MATCHES "^[0-9a-f]{64}$")
+    message(FATAL_ERROR "REMINMINGUARD_EXPECTED_SIGNER_SHA256 must be a lowercase SHA-256 fingerprint")
+endif()
+
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/reminminguard_signer_config.h"
+        "#pragma once\n#define REMINMINGUARD_EXPECTED_SIGNER_SHA256 \"${REMINMINGUARD_EXPECTED_SIGNER_SHA256}\"\n")
+
 target_include_directories(reminminguard_zygisk_backend PRIVATE
-        "${CMAKE_CURRENT_SOURCE_DIR}/include")
+        "${CMAKE_CURRENT_SOURCE_DIR}/include"
+        "${CMAKE_CURRENT_BINARY_DIR}")
 
 target_compile_features(reminminguard_zygisk_backend PRIVATE cxx_std_23)
 target_compile_options(reminminguard_zygisk_backend PRIVATE

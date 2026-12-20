@@ -28,6 +28,7 @@ import java.util.zip.ZipOutputStream;
 public final class ZygiskBackendInstaller
 {
     private static final String MODULE_ID = "reminminguard_zygisk";
+    private static final String PRODUCTION_APPLICATION_ID = "io.github.reminminguard.app";
     private static final long COMMAND_TIMEOUT_MS = 120_000L;
 
     private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor();
@@ -69,6 +70,15 @@ public final class ZygiskBackendInstaller
     public static void install(Context context, Callback callback)
     {
         Context appContext = context.getApplicationContext();
+        if (!isProductionBuild(appContext)) {
+            if (callback != null) {
+                MAIN.post(() -> callback.onResult(new Result(
+                        false, -1, "",
+                        "The Zygisk companion can only be installed by the signed production ReMinMinGuard build.",
+                        false)));
+            }
+            return;
+        }
         EXECUTOR.execute(() ->
         {
             Result result = installNow(appContext);
@@ -86,6 +96,15 @@ public final class ZygiskBackendInstaller
      */
     public static void checkInstalled(Context context, Callback callback)
     {
+        if (!isProductionBuild(context)) {
+            if (callback != null) {
+                MAIN.post(() -> callback.onResult(new Result(
+                        false, -1, "",
+                        "The production Zygisk companion is unavailable to debug builds.",
+                        false)));
+            }
+            return;
+        }
         EXECUTOR.execute(() ->
         {
             Result result = checkInstalledNow();
@@ -94,6 +113,13 @@ public final class ZygiskBackendInstaller
                 MAIN.post(() -> callback.onResult(result));
             }
         });
+    }
+
+    private static boolean isProductionBuild(Context context)
+    {
+        return context != null
+                && !BuildConfig.DEBUG
+                && PRODUCTION_APPLICATION_ID.equals(context.getPackageName());
     }
 
     private static Result checkInstalledNow()

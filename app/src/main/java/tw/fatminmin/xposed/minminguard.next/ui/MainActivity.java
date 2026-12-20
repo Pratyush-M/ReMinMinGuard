@@ -615,10 +615,13 @@ public class MainActivity extends AppCompatActivity
         LinkedHashSet<String> affectedPackages = new LinkedHashSet<>();
         try
         {
+            Set<String> protectedPackages = getProtectedForceStopPackages();
             List<PackageInfo> installedPackages = getPackageManager().getInstalledPackages(0);
             for (PackageInfo info : installedPackages)
             {
-                if (info == null || info.packageName == null || getPackageName().equals(info.packageName))
+                if (info == null || info.packageName == null
+                        || getPackageName().equals(info.packageName)
+                        || isProtectedFromRootForceStop(info, protectedPackages))
                 {
                     continue;
                 }
@@ -653,6 +656,51 @@ public class MainActivity extends AppCompatActivity
         {
             showRootForceStopOverview();
         }
+    }
+
+    /**
+     * Protect Android core processes and launcher surfaces from bulk automatic
+     * force-stops, especially when the user switches into Auto mode.
+     */
+    private Set<String> getProtectedForceStopPackages()
+    {
+        Set<String> protectedPackages = new HashSet<>();
+        protectedPackages.add("android");
+        protectedPackages.add("com.android.systemui");
+        protectedPackages.add("com.android.phone");
+        protectedPackages.add("com.android.server.telecom");
+
+        Intent homeIntent = new Intent(Intent.ACTION_MAIN);
+        homeIntent.addCategory(Intent.CATEGORY_HOME);
+        for (android.content.pm.ResolveInfo resolveInfo
+                : getPackageManager().queryIntentActivities(homeIntent, 0))
+        {
+            if (resolveInfo != null && resolveInfo.activityInfo != null
+                    && resolveInfo.activityInfo.packageName != null)
+            {
+                protectedPackages.add(resolveInfo.activityInfo.packageName);
+            }
+        }
+        return protectedPackages;
+    }
+
+    private boolean isProtectedFromRootForceStop(
+            PackageInfo info,
+            Set<String> protectedPackages)
+    {
+        if (info.applicationInfo == null || protectedPackages.contains(info.packageName))
+        {
+            return true;
+        }
+
+        if ((info.applicationInfo.flags & ApplicationInfo.FLAG_PERSISTENT) != 0)
+        {
+            return true;
+        }
+
+        // Android reserves app IDs below 10000 for core/system UIDs in each user range.
+        int appId = info.applicationInfo.uid % 100000;
+        return appId < 10000;
     }
 
     private void showRootForceStopOverview()

@@ -1,4 +1,5 @@
 #include "lsplant_runtime.hpp"
+#include "reminminguard_signer_config.h"
 
 #include <android/log.h>
 #include <dobby.h>
@@ -244,6 +245,214 @@ void clearException(JNIEnv *env, const char *where) {
         env->ExceptionDescribe();
         env->ExceptionClear();
     }
+}
+
+
+bool verifyModuleSigningCertificate(JNIEnv *env, jobject targetApplication) {
+    constexpr char expectedFingerprint[] = REMINMINGUARD_EXPECTED_SIGNER_SHA256;
+    if (env == nullptr || targetApplication == nullptr
+            || sizeof(expectedFingerprint) != 65) {
+        LSPLANT_LOGE("event=module_signature_rejected reason=trusted_fingerprint_unavailable");
+        return false;
+    }
+
+    for (size_t i = 0; i < 64; ++i) {
+        const char c = expectedFingerprint[i];
+        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) {
+            LSPLANT_LOGE("event=module_signature_rejected reason=invalid_trusted_fingerprint");
+            return false;
+        }
+    }
+
+    jclass contextClass = nullptr;
+    jobject packageManager = nullptr;
+    jclass packageManagerClass = nullptr;
+    jstring packageName = nullptr;
+    jobject packageInfo = nullptr;
+    jclass packageInfoClass = nullptr;
+    jobject signingInfo = nullptr;
+    jclass signingInfoClass = nullptr;
+    jobjectArray signers = nullptr;
+    jobject signature = nullptr;
+    jclass signatureClass = nullptr;
+    jbyteArray encodedCertificate = nullptr;
+    jclass messageDigestClass = nullptr;
+    jstring algorithm = nullptr;
+    jobject messageDigest = nullptr;
+    jbyteArray digest = nullptr;
+    bool verified = false;
+
+    do {
+        contextClass = env->FindClass("android/content/Context");
+        if (contextClass == nullptr) break;
+
+        jmethodID getPackageManager = env->GetMethodID(
+                contextClass, "getPackageManager",
+                "()Landroid/content/pm/PackageManager;");
+        if (getPackageManager == nullptr) break;
+
+        packageManager = env->CallObjectMethod(targetApplication, getPackageManager);
+        if (env->ExceptionCheck() || packageManager == nullptr) break;
+
+        packageManagerClass = env->GetObjectClass(packageManager);
+        if (packageManagerClass == nullptr) break;
+
+        jmethodID getPackageInfo = env->GetMethodID(
+                packageManagerClass, "getPackageInfo",
+                "(Ljava/lang/String;I)Landroid/content/pm/PackageInfo;");
+        if (getPackageInfo == nullptr) break;
+
+        jint flags = 0x00000040; // PackageManager.GET_SIGNATURES (API 26-27 fallback)
+        jclass versionClass = env->FindClass("android/os/Build$VERSION");
+        if (versionClass != nullptr) {
+            jfieldID sdkIntField = env->GetStaticFieldID(versionClass, "SDK_INT", "I");
+            if (sdkIntField != nullptr
+                    && env->GetStaticIntField(versionClass, sdkIntField) >= 28) {
+                flags |= 0x08000000; // PackageManager.GET_SIGNING_CERTIFICATES
+            }
+            if (env->ExceptionCheck()) env->ExceptionClear();
+            env->DeleteLocalRef(versionClass);
+        } else if (env->ExceptionCheck()) {
+            env->ExceptionClear();
+        }
+
+        packageName = env->NewStringUTF(kModulePackage);
+        if (packageName == nullptr) break;
+
+        packageInfo = env->CallObjectMethod(
+                packageManager, getPackageInfo, packageName, flags);
+        if (env->ExceptionCheck() || packageInfo == nullptr) break;
+
+        packageInfoClass = env->GetObjectClass(packageInfo);
+        if (packageInfoClass == nullptr) break;
+
+        // API 28+: prefer the current APK content signer, not historical signers.
+        jfieldID signingInfoField = env->GetFieldID(
+                packageInfoClass, "signingInfo",
+                "Landroid/content/pm/SigningInfo;");
+        if (signingInfoField != nullptr) {
+            signingInfo = env->GetObjectField(packageInfo, signingInfoField);
+            if (env->ExceptionCheck()) {
+                env->ExceptionClear();
+                signingInfo = nullptr;
+            }
+        } else if (env->ExceptionCheck()) {
+            env->ExceptionClear();
+        }
+
+        if (signingInfo != nullptr) {
+            signingInfoClass = env->GetObjectClass(signingInfo);
+            jmethodID getApkContentsSigners = signingInfoClass == nullptr ? nullptr
+                    : env->GetMethodID(signingInfoClass, "getApkContentsSigners",
+                            "()[Landroid/content/pm/Signature;");
+            if (getApkContentsSigners != nullptr) {
+                signers = reinterpret_cast<jobjectArray>(
+                        env->CallObjectMethod(signingInfo, getApkContentsSigners));
+                if (env->ExceptionCheck()) {
+                    env->ExceptionClear();
+                    signers = nullptr;
+                }
+            } else if (env->ExceptionCheck()) {
+                env->ExceptionClear();
+            }
+        }
+
+        // API 26-27 fallback, or defensive fallback if SigningInfo is unavailable.
+        if (signers == nullptr) {
+            jfieldID signaturesField = env->GetFieldID(
+                    packageInfoClass, "signatures",
+                    "[Landroid/content/pm/Signature;");
+            if (signaturesField != nullptr) {
+                signers = reinterpret_cast<jobjectArray>(
+                        env->GetObjectField(packageInfo, signaturesField));
+            }
+            if (env->ExceptionCheck()) env->ExceptionClear();
+        }
+
+        if (signers == nullptr || env->GetArrayLength(signers) != 1) {
+            LSPLANT_LOGE("event=module_signature_rejected reason=missing_or_multiple_signers");
+            break;
+        }
+
+        signature = env->GetObjectArrayElement(signers, 0);
+        if (signature == nullptr) break;
+
+        signatureClass = env->GetObjectClass(signature);
+        jmethodID toByteArray = signatureClass == nullptr ? nullptr
+                : env->GetMethodID(signatureClass, "toByteArray", "()[B");
+        if (toByteArray == nullptr) break;
+
+        encodedCertificate = reinterpret_cast<jbyteArray>(
+                env->CallObjectMethod(signature, toByteArray));
+        if (env->ExceptionCheck() || encodedCertificate == nullptr) break;
+
+        messageDigestClass = env->FindClass("java/security/MessageDigest");
+        if (messageDigestClass == nullptr) break;
+        jmethodID getInstance = env->GetStaticMethodID(
+                messageDigestClass, "getInstance",
+                "(Ljava/lang/String;)Ljava/security/MessageDigest;");
+        if (getInstance == nullptr) break;
+
+        algorithm = env->NewStringUTF("SHA-256");
+        if (algorithm == nullptr) break;
+        messageDigest = env->CallStaticObjectMethod(
+                messageDigestClass, getInstance, algorithm);
+        if (env->ExceptionCheck() || messageDigest == nullptr) break;
+
+        jmethodID digestMethod = env->GetMethodID(
+                messageDigestClass, "digest", "([B)[B");
+        if (digestMethod == nullptr) break;
+        digest = reinterpret_cast<jbyteArray>(
+                env->CallObjectMethod(messageDigest, digestMethod, encodedCertificate));
+        if (env->ExceptionCheck() || digest == nullptr || env->GetArrayLength(digest) != 32) {
+            break;
+        }
+
+        jbyte digestBytes[32];
+        env->GetByteArrayRegion(digest, 0, 32, digestBytes);
+        if (env->ExceptionCheck()) break;
+
+        static constexpr char kHex[] = "0123456789abcdef";
+        char actualFingerprint[65];
+        for (size_t i = 0; i < 32; ++i) {
+            const unsigned char value = static_cast<unsigned char>(digestBytes[i]);
+            actualFingerprint[i * 2] = kHex[(value >> 4) & 0x0f];
+            actualFingerprint[i * 2 + 1] = kHex[value & 0x0f];
+        }
+        actualFingerprint[64] = '\0';
+
+        verified = std::strcmp(actualFingerprint, expectedFingerprint) == 0;
+        if (!verified) {
+            LSPLANT_LOGE("event=module_signature_rejected reason=certificate_mismatch package=%s",
+                    kModulePackage);
+        } else {
+            LSPLANT_LOGI("event=module_signature_verified package=%s", kModulePackage);
+        }
+    } while (false);
+
+    if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+        verified = false;
+    }
+
+    if (digest != nullptr) env->DeleteLocalRef(digest);
+    if (messageDigest != nullptr) env->DeleteLocalRef(messageDigest);
+    if (algorithm != nullptr) env->DeleteLocalRef(algorithm);
+    if (messageDigestClass != nullptr) env->DeleteLocalRef(messageDigestClass);
+    if (encodedCertificate != nullptr) env->DeleteLocalRef(encodedCertificate);
+    if (signatureClass != nullptr) env->DeleteLocalRef(signatureClass);
+    if (signature != nullptr) env->DeleteLocalRef(signature);
+    if (signers != nullptr) env->DeleteLocalRef(signers);
+    if (signingInfoClass != nullptr) env->DeleteLocalRef(signingInfoClass);
+    if (signingInfo != nullptr) env->DeleteLocalRef(signingInfo);
+    if (packageInfoClass != nullptr) env->DeleteLocalRef(packageInfoClass);
+    if (packageInfo != nullptr) env->DeleteLocalRef(packageInfo);
+    if (packageName != nullptr) env->DeleteLocalRef(packageName);
+    if (packageManagerClass != nullptr) env->DeleteLocalRef(packageManagerClass);
+    if (packageManager != nullptr) env->DeleteLocalRef(packageManager);
+    if (contextClass != nullptr) env->DeleteLocalRef(contextClass);
+
+    return verified;
 }
 
 void setHookTestState(JNIEnv *env, jclass callbackClass, const char *state) {
@@ -851,6 +1060,12 @@ bool installWebViewUrlHook(
         return false;
     }
 
+    if (!verifyModuleSigningCertificate(env, targetApplication)) {
+        LSPLANT_LOGE("event=url_filter_install_result success=0 reason=module_signature_mismatch");
+        env->DeleteLocalRef(targetClassLoader);
+        env->DeleteLocalRef(contextClass);
+        return false;
+    }
     jstring modulePackage = env->NewStringUTF(kModulePackage);
     if (modulePackage == nullptr) {
         clearException(env, "url_new_module_package");
@@ -1239,6 +1454,11 @@ bool installActivityBlockingHook(
         return false;
     }
 
+    if (!verifyModuleSigningCertificate(env, targetApplication)) {
+        LSPLANT_LOGE("event=activity_hook_install_result success=0 reason=module_signature_mismatch");
+        env->DeleteLocalRef(contextClass);
+        return false;
+    }
     jstring modulePackage = env->NewStringUTF(kModulePackage);
     constexpr jint kIncludeCodeAndIgnoreSecurity = 0x00000001 | 0x00000002;
     jobject moduleContext = modulePackage == nullptr
@@ -1558,6 +1778,11 @@ bool installApiBlockingTestHooks(
         return false;
     }
 
+    if (!verifyModuleSigningCertificate(env, targetApplication)) {
+        LSPLANT_LOGE("event=api_test_install_result success=0 reason=module_signature_mismatch");
+        env->DeleteLocalRef(contextClass);
+        return false;
+    }
     jstring modulePackage = env->NewStringUTF(kModulePackage);
     constexpr jint kIncludeCodeAndIgnoreSecurity = 0x00000001 | 0x00000002;
     jobject moduleContext = modulePackage == nullptr ? nullptr
@@ -1798,6 +2023,11 @@ bool installApiBlockingRuntime(
         return false;
     }
 
+    if (!verifyModuleSigningCertificate(env, targetApplication)) {
+        LSPLANT_LOGE("event=api_blocking_install_result success=0 reason=module_signature_mismatch");
+        env->DeleteLocalRef(contextClass);
+        return false;
+    }
     jstring modulePackage = env->NewStringUTF(kModulePackage);
     constexpr jint kIncludeCodeAndIgnoreSecurity = 0x00000001 | 0x00000002;
     jobject moduleContext = modulePackage == nullptr ? nullptr
@@ -1930,6 +2160,11 @@ bool installNameBlockingRuntime(
         return false;
     }
 
+    if (!verifyModuleSigningCertificate(env, targetApplication)) {
+        LSPLANT_LOGE("event=name_blocking_install_result success=0 reason=module_signature_mismatch");
+        env->DeleteLocalRef(contextClass);
+        return false;
+    }
     jstring modulePackage = env->NewStringUTF(kModulePackage);
     constexpr jint kIncludeCodeAndIgnoreSecurity = 0x00000001 | 0x00000002;
     jobject moduleContext = modulePackage == nullptr ? nullptr

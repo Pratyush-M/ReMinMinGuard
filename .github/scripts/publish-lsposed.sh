@@ -107,8 +107,29 @@ if gh release view "$CATALOG_TAG" --repo "$CATALOG_REPO" >/dev/null 2>&1; then
   gh release edit "$CATALOG_TAG" --repo "$CATALOG_REPO" \
     --title "$VERSION_NAME" \
     --notes-file "$NOTES_PATH"
-  gh release upload "$CATALOG_TAG" "$APK_PATH" "$CHECKSUM_PATH" \
-    --repo "$CATALOG_REPO" --clobber
+
+  # Never overwrite an existing published APK or checksum during a recovery run.
+  for asset_path in "$APK_PATH" "$CHECKSUM_PATH"; do
+    asset_name="$(basename "$asset_path")"
+    local_digest="sha256:$(sha256sum "$asset_path" | awk '{print $1}')"
+    remote_digest="$(gh api "repos/$CATALOG_REPO/releases/tags/$CATALOG_TAG" \
+      --jq ".assets[] | select(.name == \"$asset_name\") | (.digest // empty)" | head -n 1 || true)"
+
+    if [[ -z "$remote_digest" ]]; then
+      existing_name="$(gh release view "$CATALOG_TAG" --repo "$CATALOG_REPO" \
+        --json assets --jq ".assets[] | select(.name == \"$asset_name\") | .name" || true)"
+      if [[ "$existing_name" == "$asset_name" ]]; then
+        echo "::error::Catalog asset '$asset_name' exists but its digest is unavailable. Refusing to overwrite it."
+        exit 1
+      fi
+      gh release upload "$CATALOG_TAG" "$asset_path" --repo "$CATALOG_REPO"
+    elif [[ "$remote_digest" == "$local_digest" ]]; then
+      echo "Catalog asset '$asset_name' already matches the source release; leaving it unchanged."
+    else
+      echo "::error::Catalog asset '$asset_name' has digest $remote_digest, expected $local_digest. Refusing to overwrite it."
+      exit 1
+    fi
+  done
 else
   gh release create "$CATALOG_TAG" "$APK_PATH" "$CHECKSUM_PATH" \
     --repo "$CATALOG_REPO" \
