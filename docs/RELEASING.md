@@ -56,7 +56,7 @@ git push origin v4.0.3
 
 The workflow then:
 
-- Builds the signed Release APK in a protected job with only the Android signing environment.
+- Builds the signed Release APK in a protected read-only job with only the Android signing environment.
 - Publishes the normal `vX.Y.Z` release and checksum in this repository.
 - Synchronizes `README.md` and `SUMMARY.md` to the catalog repository.
 - Publishes the exact same APK and checksum to the catalog repository using the required `versionCode-versionName` release tag, such as `400301-4.0.3`.
