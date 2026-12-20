@@ -1,5 +1,12 @@
 # Changelog
 
+## v4.0.2 — Provider authority and statistics security
+
+- Replace stale pre-v4 provider addresses in runtime bridges with a shared provider contract derived from the installed application ID.
+- Restore per-app block-count and ad-network reporting, and custom activity/view prefix retrieval for the `io.github.reminminguard.app` package identity.
+- Authenticate statistics writes against the Binder caller's package and UID.
+- Require an active ReMinMinGuard settings URI grant and bind each statistics write to the caller's own package, preventing unauthorized submissions and cross-package statistics spoofing.
+
 ## v4.0.1 — GitHub namespace migration
 
 - Change the Android application ID to `io.github.reminminguard.app` for LSPosed repository namespace verification.
