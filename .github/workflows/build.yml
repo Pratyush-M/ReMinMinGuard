@@ -222,6 +222,15 @@ jobs:
           ref: ${{ github.event_name == 'workflow_dispatch' && inputs.sync_existing_catalog_release && inputs.source_release_tag || github.ref }}
           persist-credentials: false
 
+      # Use the publisher script from the workflow's trusted commit, not from
+      # the historical release tag checked out above.
+      - name: Check out trusted publisher script
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: .publisher-source
+          persist-credentials: false
+
       - name: Download canonical release assets
         env:
           GH_TOKEN: ${{ github.token }}
@@ -242,10 +251,10 @@ jobs:
           test -s dist/SHA256SUMS.txt
 
       - name: Validate catalog publishing script syntax
-        run: bash -n .github/scripts/publish-lsposed.sh
+        run: bash -n .publisher-source/.github/scripts/publish-lsposed.sh
 
       - name: Publish and sync LSPosed catalog
         env:
           GH_TOKEN: ${{ secrets.LSPOSED_REPO_TOKEN }}
           SOURCE_RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.source_release_tag || github.ref_name }}
-        run: bash .github/scripts/publish-lsposed.sh
+        run: bash .publisher-source/.github/scripts/publish-lsposed.sh
