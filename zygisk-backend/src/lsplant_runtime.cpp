@@ -248,7 +248,11 @@ void clearException(JNIEnv *env, const char *where) {
 }
 
 
-bool verifyModuleSigningCertificate(JNIEnv *env, jobject targetApplication) {
+bool verifyModuleSigningCertificate(
+        JNIEnv *env, jobject targetApplication, bool *retryablePackageVisibilityFailure) {
+    if (retryablePackageVisibilityFailure != nullptr) {
+        *retryablePackageVisibilityFailure = false;
+    }
     constexpr char expectedFingerprint[] = REMINMINGUARD_EXPECTED_SIGNER_SHA256;
     if (env == nullptr || targetApplication == nullptr
             || sizeof(expectedFingerprint) != 65) {
@@ -321,7 +325,41 @@ bool verifyModuleSigningCertificate(JNIEnv *env, jobject targetApplication) {
 
         packageInfo = env->CallObjectMethod(
                 packageManager, getPackageInfo, packageName, flags);
-        if (env->ExceptionCheck() || packageInfo == nullptr) break;
+        if (env->ExceptionCheck()) {
+            // A URI grant makes the provider-owning module app visible to this
+            // target on Android 11+. The manager's grant synchronization is
+            // asynchronous, so retry only the expected not-visible-yet result.
+            jthrowable lookupException = env->ExceptionOccurred();
+            env->ExceptionClear();
+            jclass nameNotFoundClass = env->FindClass(
+                    "android/content/pm/PackageManager$NameNotFoundException");
+            bool packageNotVisible = nameNotFoundClass != nullptr
+                    && lookupException != nullptr
+                    && env->IsInstanceOf(lookupException, nameNotFoundClass);
+            if (env->ExceptionCheck()) env->ExceptionClear();
+            if (nameNotFoundClass != nullptr) env->DeleteLocalRef(nameNotFoundClass);
+            if (lookupException != nullptr) env->DeleteLocalRef(lookupException);
+
+            if (packageNotVisible) {
+                if (retryablePackageVisibilityFailure != nullptr) {
+                    *retryablePackageVisibilityFailure = true;
+                }
+                LSPLANT_LOGW(
+                        "event=module_signature_verification_retry reason=package_not_visible package=%s",
+                        kModulePackage);
+            } else {
+                LSPLANT_LOGE(
+                        "event=module_signature_rejected reason=package_info_lookup_failed package=%s",
+                        kModulePackage);
+            }
+            break;
+        }
+        if (packageInfo == nullptr) {
+            LSPLANT_LOGE(
+                    "event=module_signature_rejected reason=package_info_unavailable package=%s",
+                    kModulePackage);
+            break;
+        }
 
         packageInfoClass = env->GetObjectClass(packageInfo);
         if (packageInfoClass == nullptr) break;
@@ -789,11 +827,11 @@ void hookTestWorker(JavaVM *vm) {
 }
 
 
-// A persistable URI grant also grants package visibility to the app that owns
-// the provider. Context.grantUriPermission() only offers persistence; the
-// receiving app must take the grant itself. Do this from the selected target
-// process before createPackageContext(), so the module package remains visible
-// after a reboot even when the manager app's BOOT_COMPLETED receiver is delayed.
+// The manager's Context.grantUriPermission() grant makes the provider-owning
+// module app visible to the selected target on Android 11+. Persisting that
+// already-granted URI permission is separate: it preserves access across
+// reboots. Runtime installers must verify the module signer before calling
+// this function so the target never persists the grant before verification.
 bool g_settings_uri_grant_persisted = false;
 bool g_settings_uri_grant_failure_logged = false;
 std::mutex g_settings_uri_grant_mutex;
@@ -1028,10 +1066,6 @@ bool installWebViewUrlHook(
     if (retryableContextFailure != nullptr) *retryableContextFailure = false;
     if (env == nullptr || targetApplication == nullptr || packageName == nullptr) return false;
 
-    // Persist the target app's one-time settings permission before loading the
-    // module APK. If a grant is not yet available, the worker retries this path.
-    persistSettingsUriGrant(env, targetApplication, packageName);
-
     jclass contextClass = env->FindClass("android/content/Context");
     if (contextClass == nullptr) {
         clearException(env, "url_find_Context");
@@ -1060,8 +1094,14 @@ bool installWebViewUrlHook(
         return false;
     }
 
-    if (!verifyModuleSigningCertificate(env, targetApplication)) {
-        LSPLANT_LOGE("event=url_filter_install_result success=0 reason=module_signature_mismatch");
+    if (!verifyModuleSigningCertificate(env, targetApplication, retryableContextFailure)) {
+        LSPLANT_LOGE("event=url_filter_install_result success=0 reason=module_signature_verification_failed");
+        env->DeleteLocalRef(targetClassLoader);
+        env->DeleteLocalRef(contextClass);
+        return false;
+    }
+    if (!persistSettingsUriGrant(env, targetApplication, packageName)) {
+        if (retryableContextFailure != nullptr) *retryableContextFailure = true;
         env->DeleteLocalRef(targetClassLoader);
         env->DeleteLocalRef(contextClass);
         return false;
@@ -1435,10 +1475,6 @@ bool installActivityBlockingHook(
     if (retryableContextFailure != nullptr) *retryableContextFailure = false;
     if (env == nullptr || targetApplication == nullptr || packageName == nullptr) return false;
 
-    // This first-use grant both authorizes the settings lookup and keeps the
-    // module package visible to createPackageContext after subsequent reboots.
-    persistSettingsUriGrant(env, targetApplication, packageName);
-
     jclass contextClass = env->FindClass("android/content/Context");
     if (contextClass == nullptr) {
         clearException(env, "activity_find_Context");
@@ -1454,8 +1490,13 @@ bool installActivityBlockingHook(
         return false;
     }
 
-    if (!verifyModuleSigningCertificate(env, targetApplication)) {
-        LSPLANT_LOGE("event=activity_hook_install_result success=0 reason=module_signature_mismatch");
+    if (!verifyModuleSigningCertificate(env, targetApplication, retryableContextFailure)) {
+        LSPLANT_LOGE("event=activity_hook_install_result success=0 reason=module_signature_verification_failed");
+        env->DeleteLocalRef(contextClass);
+        return false;
+    }
+    if (!persistSettingsUriGrant(env, targetApplication, packageName)) {
+        if (retryableContextFailure != nullptr) *retryableContextFailure = true;
         env->DeleteLocalRef(contextClass);
         return false;
     }
@@ -1761,10 +1802,6 @@ bool installApiBlockingTestHooks(
     if (retryableContextFailure != nullptr) *retryableContextFailure = false;
     if (env == nullptr || targetApplication == nullptr || packageName == nullptr) return false;
 
-    // Establish the same one-time visibility/settings permission used by the
-    // production URL and Activity bridges before createPackageContext().
-    persistSettingsUriGrant(env, targetApplication, packageName);
-
     jclass contextClass = env->FindClass("android/content/Context");
     if (contextClass == nullptr) {
         clearException(env, "api_test_find_Context");
@@ -1778,8 +1815,13 @@ bool installApiBlockingTestHooks(
         return false;
     }
 
-    if (!verifyModuleSigningCertificate(env, targetApplication)) {
-        LSPLANT_LOGE("event=api_test_install_result success=0 reason=module_signature_mismatch");
+    if (!verifyModuleSigningCertificate(env, targetApplication, retryableContextFailure)) {
+        LSPLANT_LOGE("event=api_test_install_result success=0 reason=module_signature_verification_failed");
+        env->DeleteLocalRef(contextClass);
+        return false;
+    }
+    if (!persistSettingsUriGrant(env, targetApplication, packageName)) {
+        if (retryableContextFailure != nullptr) *retryableContextFailure = true;
         env->DeleteLocalRef(contextClass);
         return false;
     }
@@ -2002,11 +2044,6 @@ bool installApiBlockingRuntime(
     if (retryableContextFailure != nullptr) *retryableContextFailure = false;
     if (env == nullptr || targetApplication == nullptr || packageName == nullptr) return false;
 
-    // This is the same persisted settings/provider permission established by the
-    // WebView and Activity bridges. It also makes createPackageContext() reliable
-    // after the user has completed the app's one-time first launch.
-    persistSettingsUriGrant(env, targetApplication, packageName);
-
     jclass contextClass = env->FindClass("android/content/Context");
     if (contextClass == nullptr) {
         clearException(env, "api_runtime_find_Context");
@@ -2023,8 +2060,13 @@ bool installApiBlockingRuntime(
         return false;
     }
 
-    if (!verifyModuleSigningCertificate(env, targetApplication)) {
-        LSPLANT_LOGE("event=api_blocking_install_result success=0 reason=module_signature_mismatch");
+    if (!verifyModuleSigningCertificate(env, targetApplication, retryableContextFailure)) {
+        LSPLANT_LOGE("event=api_blocking_install_result success=0 reason=module_signature_verification_failed");
+        env->DeleteLocalRef(contextClass);
+        return false;
+    }
+    if (!persistSettingsUriGrant(env, targetApplication, packageName)) {
+        if (retryableContextFailure != nullptr) *retryableContextFailure = true;
         env->DeleteLocalRef(contextClass);
         return false;
     }
@@ -2140,10 +2182,6 @@ bool installNameBlockingRuntime(
     if (retryableContextFailure != nullptr) *retryableContextFailure = false;
     if (env == nullptr || targetApplication == nullptr || packageName == nullptr) return false;
 
-    // Ensure the selected process owns the persistent URI permission before loading
-    // the module APK and querying user-defined view prefixes from its settings provider.
-    persistSettingsUriGrant(env, targetApplication, packageName);
-
     jclass contextClass = env->FindClass("android/content/Context");
     if (contextClass == nullptr) {
         clearException(env, "name_runtime_find_Context");
@@ -2160,8 +2198,13 @@ bool installNameBlockingRuntime(
         return false;
     }
 
-    if (!verifyModuleSigningCertificate(env, targetApplication)) {
-        LSPLANT_LOGE("event=name_blocking_install_result success=0 reason=module_signature_mismatch");
+    if (!verifyModuleSigningCertificate(env, targetApplication, retryableContextFailure)) {
+        LSPLANT_LOGE("event=name_blocking_install_result success=0 reason=module_signature_verification_failed");
+        env->DeleteLocalRef(contextClass);
+        return false;
+    }
+    if (!persistSettingsUriGrant(env, targetApplication, packageName)) {
+        if (retryableContextFailure != nullptr) *retryableContextFailure = true;
         env->DeleteLocalRef(contextClass);
         return false;
     }
