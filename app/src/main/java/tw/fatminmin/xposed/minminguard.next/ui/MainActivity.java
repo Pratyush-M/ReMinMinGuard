@@ -51,6 +51,8 @@ import tw.fatminmin.xposed.minminguard.next.Common;
 import tw.fatminmin.xposed.minminguard.next.PrefFileManager;
 import tw.fatminmin.xposed.minminguard.next.RootAccessChecker;
 import tw.fatminmin.xposed.minminguard.next.RootForceStopper;
+import tw.fatminmin.xposed.minminguard.next.BuildConfig;
+import tw.fatminmin.xposed.minminguard.next.ZygiskBackendInstaller;
 import tw.fatminmin.xposed.minminguard.next.R;
 import tw.fatminmin.xposed.minminguard.next.ui.adapter.ModeFragmentAdapter;
 import tw.fatminmin.xposed.minminguard.next.ui.dialog.SettingsDialogFragment;
@@ -107,6 +109,11 @@ public class MainActivity extends AppCompatActivity
     private PrefFileManager prefFileManager;
     private RootAccessChecker.Status rootAccessStatus = RootAccessChecker.Status.CHECKING;
     private boolean rootCheckInFlight;
+    private boolean activityResumed;
+    private boolean companionCheckInFlight;
+    private boolean companionDialogShowing;
+    private boolean companionInstallInFlight;
+    private ProgressDialog companionInstallProgress;
 
     // Coalesce multiple checkbox changes (including batch selection) into one grant-sync job.
     private final Handler grantSyncHandler = new Handler(Looper.getMainLooper());
@@ -355,8 +362,195 @@ public class MainActivity extends AppCompatActivity
     @Override
     public void onResume()
     {
-        refresh(false);
         super.onResume();
+        activityResumed = true;
+        refresh(false);
+        if (rootAccessStatus == RootAccessChecker.Status.AVAILABLE)
+        {
+            checkCompanionStatus();
+        }
+    }
+
+    @Override
+    protected void onPause()
+    {
+        activityResumed = false;
+        super.onPause();
+    }
+
+    @Override
+    protected void onDestroy()
+    {
+        if (companionInstallProgress != null && companionInstallProgress.isShowing())
+        {
+            companionInstallProgress.dismiss();
+        }
+        companionInstallProgress = null;
+        super.onDestroy();
+    }
+
+    private void checkCompanionStatus()
+    {
+        if (BuildConfig.DEBUG || !activityResumed || companionCheckInFlight || companionDialogShowing
+                || companionInstallInFlight || rootAccessStatus != RootAccessChecker.Status.AVAILABLE
+                || !SetupActivity.isSetupComplete(this))
+        {
+            return;
+        }
+
+        companionCheckInFlight = true;
+        ZygiskBackendInstaller.checkInstalled(this, result ->
+        {
+            companionCheckInFlight = false;
+            if (!activityResumed || isFinishing() || isDestroyed()) return;
+            if (result.success) return;
+
+            String state = result.output == null ? "" : result.output.trim();
+            switch (state)
+            {
+                case "pending_reboot":
+                    showCompanionRebootDialog();
+                    break;
+                case "missing":
+                case "outdated":
+                case "incomplete":
+                    showCompanionUpdateDialog();
+                    break;
+                case "disabled":
+                    showCompanionInfoDialog(R.string.zygisk_companion_disabled_message);
+                    break;
+                case "pending_removal":
+                    showCompanionInfoDialog(R.string.zygisk_companion_pending_removal_message);
+                    break;
+                case "newer":
+                    showCompanionInfoDialog(R.string.zygisk_companion_newer_message);
+                    break;
+                default:
+                    showCompanionCheckFailedDialog(result.error);
+                    break;
+            }
+        });
+    }
+
+    private void showCompanionUpdateDialog()
+    {
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(R.string.zygisk_companion_update_required_title)
+                .setMessage(R.string.zygisk_companion_update_required_message)
+                .setPositiveButton(R.string.zygisk_companion_update_button,
+                        (ignored, which) -> installCompanionFromPrompt())
+                .setNegativeButton(R.string.zygisk_companion_later, null)
+                .create();
+        showCompanionDialog(dialog);
+    }
+
+    private void showCompanionRebootDialog()
+    {
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(R.string.zygisk_companion_reboot_required_title)
+                .setMessage(R.string.zygisk_companion_reboot_required_message)
+                .setPositiveButton(R.string.zygisk_companion_reboot_now,
+                        (ignored, which) -> requestCompanionReboot())
+                .setNegativeButton(R.string.zygisk_companion_later, null)
+                .create();
+        showCompanionDialog(dialog);
+    }
+
+    private void showCompanionInfoDialog(int messageRes)
+    {
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(R.string.zygisk_companion_status_title)
+                .setMessage(messageRes)
+                .setPositiveButton(R.string.btn_ok, null)
+                .create();
+        showCompanionDialog(dialog);
+    }
+
+    private void showCompanionCheckFailedDialog(String error)
+    {
+        String message = getString(R.string.zygisk_companion_check_failed_message);
+        if (error != null && !error.trim().isEmpty()) message += "\n\n" + error.trim();
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(R.string.zygisk_companion_status_title)
+                .setMessage(message)
+                .setPositiveButton(R.string.zygisk_companion_retry,
+                        (ignored, which) -> grantSyncHandler.post(this::checkCompanionStatus))
+                .setNegativeButton(R.string.zygisk_companion_later, null)
+                .create();
+        showCompanionDialog(dialog);
+    }
+
+    private void showCompanionDialog(AlertDialog dialog)
+    {
+        companionDialogShowing = true;
+        dialog.setOnDismissListener(ignored ->
+        {
+            companionDialogShowing = false;
+        });
+        dialog.show();
+    }
+
+    private void installCompanionFromPrompt()
+    {
+        if (companionInstallInFlight || isFinishing() || isDestroyed()) return;
+        companionInstallInFlight = true;
+        companionInstallProgress = new ProgressDialog(this, R.style.MainSpinnerDialogStyle);
+        companionInstallProgress.setProgressStyle(ProgressDialog.STYLE_SPINNER);
+        companionInstallProgress.setMessage(getString(R.string.zygisk_companion_installing));
+        companionInstallProgress.setCancelable(false);
+        companionInstallProgress.show();
+
+        ZygiskBackendInstaller.install(this, result ->
+        {
+            companionInstallInFlight = false;
+            if (companionInstallProgress != null && companionInstallProgress.isShowing())
+            {
+                companionInstallProgress.dismiss();
+            }
+            companionInstallProgress = null;
+            if (!activityResumed || isFinishing() || isDestroyed()) return;
+
+            if (result.success)
+            {
+                showCompanionRebootDialog();
+            }
+            else
+            {
+                String detail = result.error == null ? "Unknown error" : result.error;
+                String output = result.output == null ? "" : result.output.trim();
+                if (output.length() > 1200) output = output.substring(0, 1200);
+                String message = getString(R.string.zygisk_companion_install_failed, detail, output);
+                AlertDialog dialog = new AlertDialog.Builder(this)
+                        .setTitle(R.string.zygisk_companion_status_title)
+                        .setMessage(message)
+                        .setPositiveButton(R.string.zygisk_companion_retry,
+                                (ignored, which) -> installCompanionFromPrompt())
+                        .setNegativeButton(R.string.zygisk_companion_later, null)
+                        .create();
+                showCompanionDialog(dialog);
+            }
+        });
+    }
+
+    private void requestCompanionReboot()
+    {
+        ZygiskBackendInstaller.reboot(this, result ->
+        {
+            if (!activityResumed || isFinishing() || isDestroyed()) return;
+            if (result.success)
+            {
+                Toast.makeText(this, R.string.zygisk_companion_rebooting, Toast.LENGTH_LONG).show();
+            }
+            else
+            {
+                String detail = result.error == null ? "Unknown error" : result.error;
+                new AlertDialog.Builder(this)
+                        .setTitle(R.string.zygisk_companion_status_title)
+                        .setMessage(getString(R.string.zygisk_companion_reboot_failed, detail))
+                        .setPositiveButton(R.string.btn_ok, null)
+                        .show();
+            }
+        });
     }
 
     @Override
@@ -560,6 +754,10 @@ public class MainActivity extends AppCompatActivity
             rootCheckInFlight = false;
             rootAccessStatus = status;
             updateRootAccessStatusOnFragments();
+            if (status == RootAccessChecker.Status.AVAILABLE && activityResumed)
+            {
+                checkCompanionStatus();
+            }
         });
     }
 
