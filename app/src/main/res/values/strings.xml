@@ -91,6 +91,29 @@
 %1$s
 
 %2$s</string>
+    <string name="zygisk_companion_update_required_title">Zygisk companion update required</string>
+    <string name="zygisk_companion_update_required_message">The ReMinMinGuard Zygisk companion is missing, incomplete, or older than this app. Update it now to enable the current runtime. A reboot will be required after installation.</string>
+    <string name="zygisk_companion_update_button">Update companion</string>
+    <string name="zygisk_companion_later">Later</string>
+    <string name="zygisk_companion_reboot_required_title">Reboot required</string>
+    <string name="zygisk_companion_reboot_required_message">The ReMinMinGuard Zygisk companion has been installed successfully. Reboot now to activate the update.</string>
+    <string name="zygisk_companion_reboot_now">Reboot now</string>
+    <string name="zygisk_companion_installing">Installing or updating the Zygisk companion&#8230;</string>
+    <string name="zygisk_companion_status_title">Zygisk companion status</string>
+    <string name="zygisk_companion_disabled_message">The ReMinMinGuard Zygisk companion is installed but disabled in your root manager. Enable it there, then reopen ReMinMinGuard.</string>
+    <string name="zygisk_companion_pending_removal_message">The ReMinMinGuard Zygisk companion is marked for removal in your root manager. Cancel the removal, then reopen ReMinMinGuard.</string>
+    <string name="zygisk_companion_newer_message">The installed Zygisk companion is newer than this app. Update ReMinMinGuard to a matching app release. The app will not downgrade a newer companion automatically.</string>
+    <string name="zygisk_companion_check_failed_message">ReMinMinGuard could not verify the installed Zygisk companion. Check root access and try again.</string>
+    <string name="zygisk_companion_retry">Retry</string>
+    <string name="zygisk_companion_install_failed">Companion installation failed.
+
+%1$s
+
+%2$s</string>
+    <string name="zygisk_companion_rebooting">Reboot command accepted. Your device should restart shortly.</string>
+    <string name="zygisk_companion_reboot_failed">ReMinMinGuard could not start the reboot command.
+
+%1$s</string>
     <string name="msg_config_exported">Configuration exported</string>
     <string name="msg_config_imported">Configuration imported</string>
     <string name="msg_config_import_failed">Import failed: invalid file</string>

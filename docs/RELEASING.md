@@ -4,24 +4,36 @@ The canonical source repository is [Pratyush-M/ReMinMinGuard](https://github.com
 
 [Xposed-Modules-Repo/io.github.reminminguard.app](https://github.com/Xposed-Modules-Repo/io.github.reminminguard.app)
 
-## One-time setup: catalog publishing token
+## One-time setup: protected release environments
 
-Create a **fine-grained personal access token** in GitHub:
+The workflow separates build permissions and release credentials. Create these two GitHub Environments under **Settings → Environments**.
 
-1. Open **Settings → Developer settings → Personal access tokens → Fine-grained tokens**.
-2. Generate a token with resource owner **Xposed-Modules-Repo**.
-3. Under repository access, select **Only select repositories** and choose `io.github.reminminguard.app`.
-4. Grant the repository permission **Contents: Read and write**. The required Metadata read permission is granted automatically.
-5. Generate the token. Do not commit it, put it in source code, or share it in chat.
+### `android-release-signing`
 
-Add it to the source repository:
+Add the existing Android signing secrets as **environment secrets**:
 
-1. Open [ReMinMinGuard repository secrets](https://github.com/Pratyush-M/ReMinMinGuard/settings/secrets/actions).
-2. Choose **New repository secret**.
-3. Set the name to `LSPOSED_REPO_TOKEN`.
-4. Paste the token as its value and save.
+- `KEYSTORE_BASE64`
+- `KEYSTORE_PASS`
+- `KEY_PASS`
+- `KEY_ALIAS`
 
-The token is used only by the tag-triggered publishing step. It is not exposed to pull-request builds. If GitHub says the organization must approve the token, ask an organization owner to approve the fine-grained token.
+Configure deployment branches/tags to allow only `master` and release tags matching `v*`. Do not copy these credentials back to ordinary repository Actions secrets after migration.
+
+The workflow derives the release certificate's SHA-256 fingerprint from this keystore and compiles it into the native Zygisk companion. The fingerprint is public metadata; the keystore and passwords remain secret.
+
+### `lsposed-publishing`
+
+Add one environment secret:
+
+- `LSPOSED_REPO_TOKEN`
+
+This is the classic GitHub PAT with `public_repo` scope that has write access to `Xposed-Modules-Repo/io.github.reminminguard.app`. It is only exposed to the dedicated catalog-publishing job.
+
+Configure this environment to allow only `master` and release tags matching `v*`. Do not store the token in ordinary repository Actions secrets.
+
+### Protect release tags
+
+Create a repository tag ruleset for `v*` and restrict tag creation/update/deletion to trusted maintainers. Protect `master` with pull-request review and required CI checks so a branch change cannot silently alter release automation.
 
 ## Release process
 
@@ -38,22 +50,22 @@ Example:
 ```powershell
 git switch master
 git pull --ff-only origin master
-git tag -a v4.0.2 -m "ReMinMinGuard v4.0.2"
-git push origin v4.0.2
+git tag -a v4.0.3 -m "ReMinMinGuard v4.0.3"
+git push origin v4.0.3
 ```
 
 The workflow then:
 
-- Builds the signed Release APK using the canonical release keystore secrets.
+- Builds the signed Release APK in a protected read-only job with only the Android signing environment.
 - Publishes the normal `vX.Y.Z` release and checksum in this repository.
-- Synchronizes `README.md` and `SUMMARY.md` to the catalog repository (rewriting local image and license links to point back to this source repository).
-- Publishes the exact same APK and checksum to the catalog repository using the required `versionCode-versionName` release tag, such as `400102-4.0.2`.
-- Uses the corresponding `RELEASE-NOTES-vX.Y.Z.md` as the catalog release description.
+- Synchronizes `README.md` and `SUMMARY.md` to the catalog repository.
+- Publishes the exact same APK and checksum to the catalog repository using the required `versionCode-versionName` release tag, such as `400301-4.0.3`.
+- Gives the LSPosed token only to the separate catalog-publishing job.
 
-No second APK build or manual catalog release is needed. Documentation files are synchronized on each production tag, so update them in this source repository when their content changes.
+No second APK build or manual catalog release is needed.
 
 ## Manual recovery
 
-If catalog publishing fails after the canonical release succeeds, open the failed workflow run and use **Re-run failed jobs** after correcting the cause (for example, adding or refreshing `LSPOSED_REPO_TOKEN`). The catalog release operation is designed to update an already-created catalog release on a rerun.
+If catalog publishing fails after the canonical release succeeds, open the failed workflow run and use **Re-run failed jobs** after correcting the cause (for example, refreshing the environment's `LSPOSED_REPO_TOKEN`). The catalog release operation checks existing asset digests and never overwrites an existing APK or checksum automatically. If an existing asset has a different digest, reconcile it manually before retrying.
 
-Do not edit only an APK asset in the catalog release page. The repository maintainers warn that asset-only changes may not trigger their release-tag automation. Publish through the source tag workflow instead.
+Do not edit only an APK asset in the catalog release page. Publish through the source tag workflow instead.

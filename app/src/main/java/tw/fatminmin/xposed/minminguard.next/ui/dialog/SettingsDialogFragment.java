@@ -157,7 +157,9 @@ public class SettingsDialogFragment extends DialogFragment
                             new MaterialAlertDialogBuilder(requireContext())
                                     .setTitle(R.string.setting_install_zygisk_backend)
                                     .setMessage(R.string.zygisk_backend_install_success)
-                                    .setPositiveButton(R.string.btn_ok, null)
+                                    .setPositiveButton(R.string.zygisk_companion_reboot_now,
+                                            (ignored, rebootWhich) -> requestCompanionReboot())
+                                    .setNegativeButton(R.string.zygisk_companion_later, null)
                                     .show();
                         }
                         else
@@ -176,6 +178,28 @@ public class SettingsDialogFragment extends DialogFragment
                 })
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
+    }
+
+    private void requestCompanionReboot()
+    {
+        ZygiskBackendInstaller.reboot(requireContext(), result ->
+        {
+            if (!isAdded()) return;
+            if (result.success)
+            {
+                Toast.makeText(requireContext(), R.string.zygisk_companion_rebooting,
+                        Toast.LENGTH_LONG).show();
+            }
+            else
+            {
+                String detail = result.error == null ? "Unknown error" : result.error;
+                new MaterialAlertDialogBuilder(requireContext())
+                        .setTitle(R.string.zygisk_companion_status_title)
+                        .setMessage(getString(R.string.zygisk_companion_reboot_failed, detail))
+                        .setPositiveButton(R.string.btn_ok, null)
+                        .show();
+            }
+        });
     }
 
     private void setLauncherIconEnabled(boolean enabled)

@@ -21,27 +21,32 @@ on:
         description: 'Existing source release tag to sync when manual catalog sync is enabled'
         required: false
         type: string
-        default: 'v4.0.1'
+        default: 'v4.0.2'
+
+permissions:
+  contents: read
 
 jobs:
-  build:
-    name: Build ReMinMinGuard
+  build_debug:
+    name: Build debug APK
+    if: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/')) || (github.event_name == 'workflow_dispatch' && !inputs.validate_release_signing && !inputs.sync_existing_catalog_release) }}
     runs-on: ubuntu-latest
     permissions:
-      contents: write
-
+      contents: read
     steps:
       - name: Check out source
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Set up Android SDK tools
-        uses: android-actions/setup-android@v4
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
         with:
           accept-android-sdk-licenses: true
 
@@ -56,7 +61,9 @@ jobs:
           test -s "$SDK_ROOT/platforms/android-37/android.jar"
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          validate-wrappers: true
 
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
@@ -65,19 +72,58 @@ jobs:
         run: bash -n .github/scripts/publish-lsposed.sh
 
       - name: Build debug APK
-        if: ${{ !startsWith(github.ref, 'refs/tags/') && !(github.event_name == 'workflow_dispatch' && (inputs.validate_release_signing || inputs.sync_existing_catalog_release)) }}
         run: ./gradlew assembleDebug
 
       - name: Upload debug APK
-        if: ${{ !startsWith(github.ref, 'refs/tags/') && !(github.event_name == 'workflow_dispatch' && (inputs.validate_release_signing || inputs.sync_existing_catalog_release)) }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: ReMinMinGuard-debug-${{ github.sha }}
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 
-      - name: Validate release signing secrets and prepare keystore
-        if: ${{ startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.validate_release_signing) }}
+  build_release:
+    name: Build signed release APK
+    if: ${{ startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.validate_release_signing) }}
+    runs-on: ubuntu-latest
+    environment: android-release-signing
+    permissions:
+      contents: read
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Java
+        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK tools
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          accept-android-sdk-licenses: true
+
+      - name: Install Android 17 SDK platform (preview channel)
+        run: |
+          set -euo pipefail
+          sdkmanager --install "platforms;android-37.0" --channel=3
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}"
+          if [ ! -d "$SDK_ROOT/platforms/android-37" ] && [ -d "$SDK_ROOT/platforms/android-37.0" ]; then
+            ln -s android-37.0 "$SDK_ROOT/platforms/android-37"
+          fi
+          test -s "$SDK_ROOT/platforms/android-37/android.jar"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          validate-wrappers: true
+
+      - name: Make Gradle wrapper executable
+        run: chmod +x ./gradlew
+
+      - name: Validate release signing secrets, prepare keystore and derive signer fingerprint
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
@@ -85,10 +131,9 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: |
           set -euo pipefail
-
           for name in KEYSTORE_BASE64 KEYSTORE_PASS KEY_PASS KEY_ALIAS; do
             if [ -z "${!name:-}" ]; then
-              echo "::error::Missing required GitHub Actions secret: ${name}"
+              echo "::error::Missing required android-release-signing environment secret: ${name}"
               exit 1
             fi
           done
@@ -98,8 +143,15 @@ jobs:
           chmod 600 app/reminminguard-release.jks
           keytool -list -keystore app/reminminguard-release.jks -storetype JKS -storepass "$KEYSTORE_PASS" -alias "$KEY_ALIAS" >/dev/null
 
+          CERT_SHA256="$(keytool -exportcert -keystore app/reminminguard-release.jks -storetype JKS -storepass "$KEYSTORE_PASS" -alias "$KEY_ALIAS" | sha256sum | awk '{print $1}')"
+          if [[ ! "$CERT_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::Could not derive the release signing certificate SHA-256 fingerprint."
+            exit 1
+          fi
+          echo "RELEASE_CERT_SHA256=$CERT_SHA256" >> "$GITHUB_ENV"
+          echo "Derived release signer fingerprint for native trust pinning."
+
       - name: Build signed release APK
-        if: ${{ startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.validate_release_signing) }}
         env:
           KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
           KEY_PASS: ${{ secrets.KEY_PASS }}
@@ -121,27 +173,68 @@ jobs:
           cd dist
           sha256sum "$APK_NAME" > SHA256SUMS.txt
 
-      - name: Upload signed release test artifact
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.validate_release_signing }}
-        uses: actions/upload-artifact@v4
+      - name: Upload signed release artifact
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: ReMinMinGuard-signed-release-test-${{ github.sha }}
+          name: ReMinMinGuard-release-${{ github.sha }}
           path: dist/*
           if-no-files-found: error
 
-      - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+  publish_github_release:
+    name: Publish GitHub Release
+    needs: build_release
+    if: ${{ startsWith(github.ref, 'refs/tags/v') && needs.build_release.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Check out release notes
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
+
+      - name: Download signed release artifact
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ReMinMinGuard-release-${{ github.sha }}
+          path: dist
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@b4309332981a82ec1c5618f44dd2e27cc8bfbfda # v3.0.0
+        with:
+          token: ${{ github.token }}
           files: dist/*
           body_path: RELEASE-NOTES-${{ github.ref_name }}.md
           fail_on_unmatched_files: true
 
-      - name: Download canonical release assets for manual LSPosed sync
-        if: github.event_name == 'workflow_dispatch' && inputs.sync_existing_catalog_release
+  publish_lsposed:
+    name: Publish LSPosed catalog release
+    needs: [build_release, publish_github_release]
+    if: ${{ always() && ((github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && needs.build_release.result == 'success' && needs.publish_github_release.result == 'success') || (github.event_name == 'workflow_dispatch' && inputs.sync_existing_catalog_release && (needs.build_release.result == 'skipped' || needs.build_release.result == 'success') && (needs.publish_github_release.result == 'skipped' || needs.publish_github_release.result == 'success'))) }}
+    runs-on: ubuntu-latest
+    environment: lsposed-publishing
+    permissions:
+      contents: read
+    steps:
+      - name: Check out release source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.sync_existing_catalog_release && inputs.source_release_tag || github.ref }}
+          persist-credentials: false
+
+      # Use the publisher script from the workflow's trusted commit, not from
+      # the historical release tag checked out above.
+      - name: Check out trusted publisher script
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: .publisher-source
+          persist-credentials: false
+
+      - name: Download canonical release assets
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE_RELEASE_TAG: ${{ inputs.source_release_tag }}
+          SOURCE_RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.source_release_tag || github.ref_name }}
         run: |
           set -euo pipefail
           if [[ -z "${SOURCE_RELEASE_TAG:-}" ]]; then
@@ -157,9 +250,11 @@ jobs:
           test -s "dist/ReMinMinGuard-$SOURCE_RELEASE_TAG.apk"
           test -s dist/SHA256SUMS.txt
 
+      - name: Validate catalog publishing script syntax
+        run: bash -n .publisher-source/.github/scripts/publish-lsposed.sh
+
       - name: Publish and sync LSPosed catalog
-        if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'workflow_dispatch' && inputs.sync_existing_catalog_release)
         env:
           GH_TOKEN: ${{ secrets.LSPOSED_REPO_TOKEN }}
-          SOURCE_RELEASE_TAG: ${{ inputs.source_release_tag }}
-        run: bash .github/scripts/publish-lsposed.sh
+          SOURCE_RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.source_release_tag || github.ref_name }}
+        run: bash .publisher-source/.github/scripts/publish-lsposed.sh

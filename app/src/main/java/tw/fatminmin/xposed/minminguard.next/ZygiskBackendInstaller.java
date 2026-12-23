@@ -1,10 +1,12 @@
 package tw.fatminmin.xposed.minminguard.next;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.provider.Settings;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
@@ -28,7 +30,11 @@ import java.util.zip.ZipOutputStream;
 public final class ZygiskBackendInstaller
 {
     private static final String MODULE_ID = "reminminguard_zygisk";
+    private static final String PRODUCTION_APPLICATION_ID = "io.github.reminminguard.app";
     private static final long COMMAND_TIMEOUT_MS = 120_000L;
+    private static final String BACKEND_STATE_PREFS = "rmmg_zygisk_backend_state";
+    private static final String KEY_PENDING_REBOOT = "pending_reboot";
+    private static final String KEY_INSTALL_BOOT_COUNT = "install_boot_count";
 
     private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor();
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
@@ -69,14 +75,111 @@ public final class ZygiskBackendInstaller
     public static void install(Context context, Callback callback)
     {
         Context appContext = context.getApplicationContext();
+        if (!isProductionBuild(appContext)) {
+            if (callback != null) {
+                MAIN.post(() -> callback.onResult(new Result(
+                        false, -1, "",
+                        "The Zygisk companion can only be installed by the signed production ReMinMinGuard build.",
+                        false)));
+            }
+            return;
+        }
         EXECUTOR.execute(() ->
         {
             Result result = installNow(appContext);
+            if (result.success) recordPendingReboot(appContext);
             if (callback != null)
             {
                 MAIN.post(() -> callback.onResult(result));
             }
         });
+    }
+
+    /** Request a device reboot through the same root authorization used for installation. */
+    public static void reboot(Context context, Callback callback)
+    {
+        Context appContext = context == null ? null : context.getApplicationContext();
+        if (!isProductionBuild(appContext)) {
+            if (callback != null) {
+                MAIN.post(() -> callback.onResult(new Result(
+                        false, -1, "",
+                        "The reboot action is available only in the signed production build.",
+                        false)));
+            }
+            return;
+        }
+        EXECUTOR.execute(() ->
+        {
+            Result result = rebootNow();
+            if (callback != null)
+            {
+                MAIN.post(() -> callback.onResult(result));
+            }
+        });
+    }
+
+    private static Result rebootNow()
+    {
+        Process process = null;
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        Thread outputReader = null;
+        try
+        {
+            process = new ProcessBuilder("su", "-c", "reboot")
+                    .redirectErrorStream(true)
+                    .start();
+            final Process runningProcess = process;
+            outputReader = new Thread(() -> copyOutput(runningProcess, output),
+                    "ReMinMinGuard-ZygiskRebootOutput");
+            outputReader.setDaemon(true);
+            outputReader.start();
+
+            long deadline = SystemClock.elapsedRealtime() + 30_000L;
+            boolean finished = false;
+            while (SystemClock.elapsedRealtime() < deadline)
+            {
+                try
+                {
+                    process.exitValue();
+                    finished = true;
+                    break;
+                }
+                catch (IllegalThreadStateException stillRunning)
+                {
+                    Thread.sleep(100L);
+                }
+            }
+            if (!finished)
+            {
+                process.destroy();
+                if (outputReader != null) outputReader.join(1_000L);
+                return new Result(false, -1, outputText(output),
+                        "The reboot command did not finish within 30 seconds.", false);
+            }
+            if (outputReader != null) outputReader.join(1_000L);
+
+            int exitCode = process.exitValue();
+            return new Result(exitCode == 0, exitCode, outputText(output),
+                    exitCode == 0 ? null : "The root reboot command failed with exit code "
+                            + exitCode + ".", false);
+        }
+        catch (IOException e)
+        {
+            return new Result(false, -1, outputText(output),
+                    e.getMessage() == null ? "Unable to start the root reboot command." : e.getMessage(),
+                    false);
+        }
+        catch (InterruptedException e)
+        {
+            Thread.currentThread().interrupt();
+            if (process != null) process.destroy();
+            return new Result(false, -1, outputText(output), "The reboot command was interrupted.", false);
+        }
+        catch (Throwable e)
+        {
+            if (process != null) process.destroy();
+            return new Result(false, -1, outputText(output), e.toString(), false);
+        }
     }
 
     /**
@@ -86,14 +189,86 @@ public final class ZygiskBackendInstaller
      */
     public static void checkInstalled(Context context, Callback callback)
     {
+        if (!isProductionBuild(context)) {
+            if (callback != null) {
+                MAIN.post(() -> callback.onResult(new Result(
+                        false, -1, "",
+                        "The production Zygisk companion is unavailable to debug builds.",
+                        false)));
+            }
+            return;
+        }
+        Context appContext = context.getApplicationContext();
         EXECUTOR.execute(() ->
         {
-            Result result = checkInstalledNow();
+            Result pendingRebootResult = getPendingRebootResult(appContext);
+            final Result result = pendingRebootResult != null
+                    ? pendingRebootResult
+                    : checkInstalledNow();
             if (callback != null)
             {
                 MAIN.post(() -> callback.onResult(result));
             }
         });
+    }
+
+    private static boolean isProductionBuild(Context context)
+    {
+        return context != null
+                && !BuildConfig.DEBUG
+                && PRODUCTION_APPLICATION_ID.equals(context.getPackageName());
+    }
+
+    /** Remember successful installs until Android reports that a reboot occurred. */
+    private static void recordPendingReboot(Context context)
+    {
+        int bootCount = getBootCount(context);
+        context.getSharedPreferences(BACKEND_STATE_PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_PENDING_REBOOT, true)
+                .putInt(KEY_INSTALL_BOOT_COUNT, bootCount)
+                .commit();
+    }
+
+    /**
+     * Returns a pending-reboot result while still on the install boot. The
+     * marker is cleared only after the boot count changes, so dismissing the
+     * dialog or recreating the activity cannot lose the reminder.
+     */
+    private static Result getPendingRebootResult(Context context)
+    {
+        SharedPreferences preferences = context.getSharedPreferences(
+                BACKEND_STATE_PREFS, Context.MODE_PRIVATE);
+        if (!preferences.getBoolean(KEY_PENDING_REBOOT, false)) return null;
+
+        int installBootCount = preferences.getInt(KEY_INSTALL_BOOT_COUNT, -1);
+        int currentBootCount = getBootCount(context);
+        if (installBootCount >= 0 && currentBootCount >= 0
+                && installBootCount != currentBootCount)
+        {
+            preferences.edit()
+                    .remove(KEY_PENDING_REBOOT)
+                    .remove(KEY_INSTALL_BOOT_COUNT)
+                    .apply();
+            return null;
+        }
+
+        return new Result(false, 0, "pending_reboot",
+                "The Zygisk companion was installed or updated during this boot. Reboot is required before it can be activated.",
+                true);
+    }
+
+    private static int getBootCount(Context context)
+    {
+        try
+        {
+            return Settings.Global.getInt(
+                    context.getContentResolver(), Settings.Global.BOOT_COUNT);
+        }
+        catch (Settings.SettingNotFoundException ignored)
+        {
+            return -1;
+        }
     }
 
     private static Result checkInstalledNow()
@@ -105,10 +280,14 @@ public final class ZygiskBackendInstaller
                 + "elif [ ! -d '" + modulePath + "' ]; then echo missing; "
                 + "elif [ -f '" + modulePath + "/disable' ]; then echo disabled; "
                 + "elif [ -f '" + modulePath + "/remove' ]; then echo pending_removal; "
-                + "elif grep -Fqx 'versionCode=" + expectedVersionCode + "' '" + modulePath + "/module.prop' "
-                + "&& { [ -s '" + modulePath + "/zygisk/arm64-v8a.so' ] "
-                + "|| [ -s '" + modulePath + "/zygisk/armeabi-v7a.so' ]; }; then echo active; "
-                + "else echo incomplete; fi";
+                + "else installedVersion=$(sed -n 's/^versionCode=//p' '" + modulePath
+                + "/module.prop' 2>/dev/null | head -n 1); "
+                + "case \"$installedVersion\" in ''|*[!0-9]*) echo incomplete ;; *) "
+                + "if [ \"$installedVersion\" -lt '" + expectedVersionCode + "' ]; then echo outdated; "
+                + "elif [ \"$installedVersion\" -gt '" + expectedVersionCode + "' ]; then echo newer; "
+                + "elif [ -s '" + modulePath + "/zygisk/arm64-v8a.so' ] "
+                + "|| [ -s '" + modulePath + "/zygisk/armeabi-v7a.so' ]; then echo active; "
+                + "else echo incomplete; fi ;; esac; fi";
 
         Process process = null;
         ByteArrayOutputStream output = new ByteArrayOutputStream();
@@ -156,6 +335,12 @@ public final class ZygiskBackendInstaller
             {
                 case "pending_reboot":
                     error = "The Zygisk companion update is still waiting for a reboot.";
+                    break;
+                case "outdated":
+                    error = "The installed Zygisk companion is older than this ReMinMinGuard app version.";
+                    break;
+                case "newer":
+                    error = "The installed Zygisk companion is newer than this ReMinMinGuard app version. Update the app to a matching release.";
                     break;
                 case "disabled":
                     error = "The ReMinMinGuard Zygisk companion is installed but disabled in the root manager.";

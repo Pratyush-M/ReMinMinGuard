@@ -1,5 +1,14 @@
 # Changelog
 
+## v4.0.3 — Security hardening
+
+- Verify the installed ReMinMinGuard APK's current signing certificate against a SHA-256 fingerprint embedded in the release Zygisk companion before loading any Java bridge code into target processes.
+- Derive the trusted certificate fingerprint from the configured release keystore during CI builds; fail closed when a release fingerprint is unavailable or mismatched.
+- Separate debug builds under the `.debug` application ID and prevent debug builds from installing or validating the production Zygisk companion.
+- Exclude Android core/system UIDs, persistent processes, SystemUI, telephony-critical packages, and launcher/home activities from automatic bulk force-stop operations.
+- Split debug builds, signed releases, and LSPosed catalog publishing into jobs with least-privilege token permissions and separate protected GitHub Environments.
+- Pin GitHub Actions dependencies to immutable commit SHAs and refuse to overwrite existing catalog APK/checksum assets during recovery runs.
+
 ## v4.0.2 — Provider authority and statistics security
 
 - Replace stale pre-v4 provider addresses in runtime bridges with a shared provider contract derived from the installed application ID.

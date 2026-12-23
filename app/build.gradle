@@ -9,6 +9,11 @@ def releaseStoreFile = System.getenv("KEYSTORE_FILE") ?: "reminminguard-release.
 def releaseSigningConfigured = !releaseStorePassword.isEmpty()
         && !releaseKeyPassword.isEmpty()
         && !releaseKeyAlias.isEmpty()
+def releaseCertSha256 = (System.getenv("RELEASE_CERT_SHA256") ?: "").toLowerCase()
+
+if (releaseSigningConfigured && !(releaseCertSha256 ==~ /[0-9a-f]{64}/)) {
+    throw new GradleException("RELEASE_CERT_SHA256 must be supplied by the release workflow when release signing is enabled.")
+}
 
 android {
     namespace 'tw.fatminmin.xposed.minminguard.next'
@@ -21,12 +26,6 @@ android {
             keyAlias releaseKeyAlias
             keyPassword releaseKeyPassword
         }
-        debug {
-            storeFile file("debug.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
-        }
     }
 
     ndkVersion "30.0.16248370"
@@ -37,8 +36,8 @@ android {
         applicationId "io.github.reminminguard.app"
         minSdk 26
         targetSdk 36
-        versionCode 400201
-        versionName "4.0.2"
+        versionCode 400302
+        versionName "4.0.3"
 
         ndk {
             abiFilters 'arm64-v8a', 'armeabi-v7a'
@@ -47,7 +46,8 @@ android {
         externalNativeBuild {
             cmake {
                 cppFlags '-std=c++23'
-                arguments '-DANDROID_STL=c++_static'
+                arguments '-DANDROID_STL=c++_static',
+                    "-DREMINMINGUARD_EXPECTED_SIGNER_SHA256=${releaseCertSha256}"
             }
         }
     }
@@ -62,9 +62,10 @@ android {
             }
         }
         debug {
+            applicationIdSuffix ".debug"
             debuggable true
             jniDebuggable true
-            signingConfig signingConfigs.debug
+            // Uses Gradle's per-user debug keystore; never the production identity.
         }
     }
 
