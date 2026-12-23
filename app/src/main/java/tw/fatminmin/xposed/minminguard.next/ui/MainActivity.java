@@ -13,6 +13,8 @@ import android.net.Uri;
 import android.os.AsyncTask;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.Telephony;
+import android.telecom.TelecomManager;
 import android.view.View;
 import android.os.Bundle;
 import android.view.Menu;
@@ -867,6 +869,36 @@ public class MainActivity extends AppCompatActivity
         protectedPackages.add("com.android.systemui");
         protectedPackages.add("com.android.phone");
         protectedPackages.add("com.android.server.telecom");
+
+        // Protect the user's selected dialer as well as the preloaded system
+        // dialer. Either may be a separate, non-persistent app with a UID above
+        // the system range, so the generic UID checks below may not catch it.
+        TelecomManager telecomManager =
+                (TelecomManager) getSystemService(Context.TELECOM_SERVICE);
+        if (telecomManager != null)
+        {
+            String defaultDialerPackage = telecomManager.getDefaultDialerPackage();
+            if (defaultDialerPackage != null && !defaultDialerPackage.isEmpty())
+            {
+                protectedPackages.add(defaultDialerPackage);
+            }
+
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q)
+            {
+                String systemDialerPackage = telecomManager.getSystemDialerPackage();
+                if (systemDialerPackage != null && !systemDialerPackage.isEmpty())
+                {
+                    protectedPackages.add(systemDialerPackage);
+                }
+            }
+        }
+
+        // The selected SMS app may also be a user-installed package.
+        String defaultSmsPackage = Telephony.Sms.getDefaultSmsPackage(this);
+        if (defaultSmsPackage != null && !defaultSmsPackage.isEmpty())
+        {
+            protectedPackages.add(defaultSmsPackage);
+        }
 
         Intent homeIntent = new Intent(Intent.ACTION_MAIN);
         homeIntent.addCategory(Intent.CATEGORY_HOME);
